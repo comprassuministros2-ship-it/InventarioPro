@@ -218,21 +218,21 @@ function trapFocus(e) {
  * @param {string} config.textoConfirmar - Texto del botón de confirmar
  * @returns {Promise<boolean>} - true si confirmó, false si canceló
  */
-export async function confirmarAccion(config) {
+async function confirmarAccion(config) {
     return await openModal(config);
 }
 
 /**
  * Versión simplificada para confirmaciones rápidas (solo título y mensaje)
  */
-export async function confirmarSimple(titulo, mensaje, danger = false) {
+async function confirmarSimple(titulo, mensaje, danger = false) {
     return await confirmarAccion({ titulo, mensaje, danger });
 }
 
 /**
  * Cierra el modal programáticamente (cancelando)
  */
-export function cancelarModal() {
+function cancelarModal() {
     closeModal(false);
 }
 
