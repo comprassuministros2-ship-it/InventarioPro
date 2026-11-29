@@ -3576,7 +3576,7 @@ body {
 /* Grid Master-Detail para Hoja de Seguimiento */
 .hoja-seguimiento-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 440px;
+    grid-template-columns: minmax(0, 1fr) 380px;
     gap: 1.5rem;
     align-items: start;
 }
@@ -3584,7 +3584,7 @@ body {
 /* En pantallas muy anchas, dar más espacio al panel detalle */
 @media (min-width: 1600px) {
     .hoja-seguimiento-grid {
-        grid-template-columns: minmax(0, 1fr) 480px;
+        grid-template-columns: minmax(0, 1fr) 420px;
     }
 }
 
