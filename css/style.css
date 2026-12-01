@@ -3573,32 +3573,24 @@ body {
     margin-bottom: 2rem;
 }
 
-/* Grid Master-Detail para Hoja de Seguimiento */
+/* Grid Master-Detail para Hoja de Seguimiento - AHORA UNA SOLA COLUMNA (tabla a ancho completo) */
 .hoja-seguimiento-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 500px;
+    grid-template-columns: 1fr; /* Una sola columna: la tabla ocupa todo el ancho */
     gap: 1.5rem;
     align-items: start;
-}
-
-/* En pantallas muy anchas, dar más espacio al panel detalle */
-@media (min-width: 1600px) {
-    .hoja-seguimiento-grid {
-        grid-template-columns: minmax(0, 1fr) 560px;
-    }
 }
 
 .panel-lista {
     min-width: 0; /* evita overflow en grid */
 }
 
-.panel-detalle-sticky {
-    position: sticky;
-    top: calc(92px + 2rem); /* alto topbar + margen page-header */
-    height: calc(100vh - 92px - 4rem);
-    overflow-y: auto;
+/* Ocultar panel detalle en página Pedidos (ya no se usa, el modal lo reemplaza) */
+#pagina-pedidos #detallePedidoSeccion {
+    display: none !important;
 }
 
+/* El responsive móvil (≤992px) ya no necesita cambios extra, pero lo dejamos por si acaso */
 @media (max-width: 992px) {
     .hoja-seguimiento-grid {
         grid-template-columns: 1fr;
