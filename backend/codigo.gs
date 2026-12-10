@@ -95,7 +95,8 @@ function doPost(e) {
           director: body.director,
           nota: body.nota,
           referencia: body.referencia,
-          items: body.items
+          items: body.items,
+          carpetaRemitos: body.carpetaRemitos
         });
         break;
 
@@ -105,7 +106,8 @@ function doPost(e) {
           director: body.director,
           nota: body.nota,
           referencia: body.referencia,
-          items: body.items
+          items: body.items,
+          carpetaRemitos: body.carpetaRemitos
         });
         break;
 
@@ -948,7 +950,8 @@ function listarDirecciones() {
       nombre: String(datos[i][1] || "").trim(),
       tipo: String(datos[i][2] || "").trim(),
       dependenciaSuperior: String(datos[i][3] || "").trim(),
-      director: String(datos[i][6] || "").trim()
+      director: String(datos[i][7] || "").trim(),  // Columna H: Director_Nombre
+      carpetaRemitos: String(datos[i][5] || "").trim()  // Columna F
     });
   }
 
@@ -1304,6 +1307,7 @@ function listarPedidos() {
       estado: String(datosPed[i][5] || "Pendiente").trim(),
       fecha: fechaISO,
       pdfRemito: String(datosPed[i][7] || "").trim(),
+      carpetaRemitos: String(datosPed[i][8] || "").trim(),  // Columna I
       items: items,
       totalUnidades: totalUnidades
     });
@@ -1349,6 +1353,27 @@ function crearPedido(datos) {
     const idPedido = generarIDCorto();
     const fechaActual = construirFecha("");
 
+    // Obtener carpetaRemitos: del payload o buscar en Estructura por dirección
+    let carpetaRemitos = (datos.carpetaRemitos && datos.carpetaRemitos.trim()) ? datos.carpetaRemitos.trim() : "";
+    if (!carpetaRemitos) {
+      try {
+        const hojaEst = ss.getSheetByName("Estructura");
+        if (hojaEst) {
+          const dirNorm = normalizarNombreDireccion(datos.direccion);
+          const datosEst = hojaEst.getDataRange().getValues();
+          for (let i = 1; i < datosEst.length; i++) {
+            const nombreDir = String(datosEst[i][1] || "").trim();
+            if (normalizarNombreDireccion(nombreDir) === dirNorm) {
+              carpetaRemitos = String(datosEst[i][5] || "").trim(); // Columna F
+              break;
+            }
+          }
+        }
+      } catch (e) {
+        console.warn("No se pudo obtener carpetaRemitos de Estructura: " + e.message);
+      }
+    }
+
     hojaPed.appendRow([
       idPedido,
       datos.nota || "",
@@ -1357,7 +1382,8 @@ function crearPedido(datos) {
       datos.referencia || "",
       "Pendiente",
       fechaActual,
-      ""
+      "",                 // Columna H (índice 7): PDF_Remito (vacío al crear)
+      carpetaRemitos      // Columna I (índice 8): Carpeta_Remitos
     ]);
 
     datos.items.forEach(function(item) {
@@ -1467,6 +1493,10 @@ function editarPedido(idPedido, datos) {
 
   if (datos.referencia !== undefined) {
     hojaPed.getRange(filaPed, 5).setValue(datos.referencia);
+  }
+
+  if (datos.carpetaRemitos !== undefined) {
+    hojaPed.getRange(filaPed, 9).setValue(datos.carpetaRemitos);  // Columna I
   }
 
   if (Array.isArray(datos.items)) {
@@ -1735,7 +1765,8 @@ function generarRemitoEntrega(idPedido) {
           direccion: String(datosPed[i][2] || "").trim(),
           director: String(datosPed[i][3] || "").trim(),
           referencia: String(datosPed[i][4] || "").trim(),
-          estado: String(datosPed[i][5] || "").trim()
+          estado: String(datosPed[i][5] || "").trim(),
+          carpetaRemitos: String(datosPed[i][8] || "").trim()  // Columna I
         };
 
         break;
@@ -1832,11 +1863,11 @@ function generarRemitoEntrega(idPedido) {
 
     CacheService.getScriptCache().remove("articulos_v1");
 
-    // ✅ GENERA PDF CON FIRMAS
+    // ✅ GENERA PDF CON FIRMAS (usa carpetaRemitos del pedido si existe)
     let pdfUrl = "";
 
     try {
-      pdfUrl = generarRemitoEntregaPDF(pedido, items, nroRemito);
+      pdfUrl = generarRemitoEntregaPDF(pedido, items, nroRemito, pedido.carpetaRemitos);
     } catch (err) {
       pdfUrl = "ERROR_PDF: " + err.message;
     }
@@ -1976,9 +2007,36 @@ function generarYGuardarRemitoPDF(pedido, items, nroRemito) {
 // NUEVO: PDF REMITO ENTREGA CON FIRMAS (Entrega / Recibe)
 // ------------------------------------------------------------
 
-function generarRemitoEntregaPDF(pedido, items, nroRemito) {
+function generarRemitoEntregaPDF(pedido, items, nroRemito, carpetaRemitos) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const hojaConfig = ss.getSheetByName("Configuracion");
+
+  // Resolver carpeta de Drive: usar carpetaRemitos del pedido o fallback a CARPETA_REMITOS_ID
+  let carpetaDestino = null;
+
+  if (carpetaRemitos && carpetaRemitos.trim()) {
+    try {
+      const folders = DriveApp.getFoldersByName(carpetaRemitos.trim());
+      let count = 0;
+      while (folders.hasNext()) {
+        carpetaDestino = folders.next();
+        count++;
+        if (count > 1) {
+          console.warn("⚠️ Múltiples carpetas con el nombre '" + carpetaRemitos.trim() + "'. Usando la primera: " + carpetaDestino.getId());
+        }
+      }
+    } catch (e) {
+      console.warn("⚠️ Error buscando carpeta por nombre '" + carpetaRemitos.trim() + "': " + e.message + ". Usando fallback.");
+    }
+  }
+
+  if (!carpetaDestino) {
+    try {
+      carpetaDestino = DriveApp.getFolderById(CARPETA_REMITOS_ID);
+    } catch (e) {
+      throw new Error("No se pudo acceder a la carpeta de remitos (fallback CARPETA_REMITOS_ID): " + e.message);
+    }
+  }
 
   const textoRemito = hojaConfig
     ? hojaConfig.getRange("B1").getValue()
@@ -2082,7 +2140,7 @@ function generarRemitoEntregaPDF(pedido, items, nroRemito) {
     .getAs("application/pdf")
     .setName("Remito_Entrega_" + nroRemito + ".pdf");
 
-  const archivo = DriveApp.getFolderById(CARPETA_REMITOS_ID).createFile(blob);
+  const archivo = carpetaDestino.createFile(blob);
 
   return archivo.getUrl();
 }
@@ -2105,10 +2163,11 @@ function crearHojasPedidos() {
       "Referencia_Motivo",
       "Estado",
       "Fecha",
-      "PDF_Remito"
+      "PDF_Remito",
+      "Carpeta_Remitos"
     ]);
 
-    hoja.getRange("A1:H1").setFontWeight("bold");
+    hoja.getRange("A1:I1").setFontWeight("bold");
   }
 
   if (!ss.getSheetByName("Detalle_Pedido")) {
