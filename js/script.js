@@ -2197,46 +2197,18 @@ async function cargarPedidos() {
     }
     await cargarListaPedidos();
     renderizarCarrito();
+    renderizarResumenSeguimiento();
+    renderizarHojaSeguimiento();
 }
 
 async function cargarListaPedidos() {
-    const contenedor = document.getElementById('listaPedidosRecientes');
-    if (contenedor) contenedor.innerHTML = '<p class="placeholder">Cargando pedidos...</p>';
-
     try {
         const r = await apiService.post({ accion: 'listarPedidos' });
         if (!r || r.exito === false) throw new Error(r?.error || 'Error al listar');
         pedidosCache = r.pedidos || [];
     } catch (e) {
         console.error('Error cargando pedidos:', e);
-        if (contenedor) contenedor.innerHTML = `<p class="placeholder">⚠️ Error: ${escapeHtml(e.message)}</p>`;
-        return;
     }
-
-    renderizarListaPedidos();
-}
-
-function renderizarListaPedidos() {
-    const contenedor = document.getElementById('listaPedidosRecientes');
-    if (!contenedor) return;
-    const filtrados = [...pedidosCache].sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0));
-    if (filtrados.length === 0) {
-        contenedor.innerHTML = '<p class="placeholder">Todavía no hay pedidos registrados.</p>';
-    } else {
-        contenedor.innerHTML = filtrados.slice(0, 8).map(p => {
-            const fecha = p.fecha ? new Date(p.fecha) : null;
-            const fechaTxt = fecha && !Number.isNaN(fecha.getTime()) ? fecha.toLocaleDateString('es-AR') : '—';
-            const estadoClase = normalizarTexto(p.estado || '').replace(/\s+/g, '-');
-            return `<article class="pedido-card ${String(pedidoSeleccionado) === String(p.id) ? 'activo' : ''}" data-id="${escapeHtml(p.id)}" tabindex="0" role="button" aria-label="Ver pedido de ${escapeHtml(p.direccion || 'dirección sin nombre')}"><span class="pedido-card-id">#${escapeHtml(p.id)}</span><strong class="pedido-card-titulo">${escapeHtml(p.direccion || 'Sin dirección')}</strong><span class="pedido-card-subtitulo">Solicitado por ${escapeHtml(p.director || '—')}</span><span class="pedido-card-meta">${fechaTxt} · ${Number(p.totalUnidades) || 0} ud.</span><div class="pedido-card-footer"><span class="badge-estado ${estadoClase}">${escapeHtml(p.estado || 'Sin estado')}</span></div></article>`;
-        }).join('');
-        contenedor.querySelectorAll('.pedido-card').forEach(card => {
-            const seleccionar = () => { pedidoSeleccionado = card.dataset.id; renderizarListaPedidos(); renderizarDetallePedido(); };
-            card.addEventListener('click', seleccionar);
-            card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); seleccionar(); } });
-        });
-    }
-    renderizarResumenSeguimiento();
-    renderizarHojaSeguimiento();
 }
 
 function renderizarDetallePedido() {
@@ -2334,6 +2306,7 @@ async function manejarAccionPedido(accion, pedido) {
         document.getElementById('referenciaPedido').value = pedido.referencia || '';
         document.getElementById('inputDireccionPedido').value = pedido.direccion || '';
         document.getElementById('direccionPedido').value = pedido.direccion || '';
+        document.getElementById('carpetaRemitosPedido').value = pedido.carpetaRemitos || '';
 
         // Detectar si es pedido histórico (formato anterior con packs/cajas/bultos en textoCantidad)
         const esHistorico = (pedido.items || []).some(it =>
@@ -2590,6 +2563,23 @@ function renderizarCarrito() {
     const resumenEl = document.querySelector('.carrito-resumen .carrito-total-label');
     if (!contenedor) return;
 
+    // Paso 2: Auto-eliminar items con stock = 0
+    const itemsValidos = [];
+    const itemsEliminados = [];
+    for (const it of carritoPedido) {
+        const art = articulos.find(a => String(a.id) === String(it.id));
+        const stock = art ? obtenerStock(art) : 0;
+        if (stock > 0) {
+            itemsValidos.push(it);
+        } else {
+            itemsEliminados.push(it.nombre);
+        }
+    }
+    if (itemsEliminados.length > 0) {
+        carritoPedido = itemsValidos;
+        mostrarToast(`Se quitaron del carrito (stock 0): ${itemsEliminados.join(', ')}`, 'error');
+    }
+
     if (carritoPedido.length === 0) {
         contenedor.innerHTML = '<p class="placeholder">El carrito está vacío. Buscá un artículo arriba para agregarlo.</p>';
         if (resumenEl) resumenEl.textContent = '0 artículos en el pedido';
@@ -2609,6 +2599,7 @@ function renderizarCarrito() {
         }
 
         const cantidad = Number(it.cantidad_unidades) || 1;
+        const maxVal = Math.max(1, stock); // Paso 1: max ≥ 1
 
         return `
             <div class="carrito-item-simple" style="display: flex; align-items: center; gap: 12px; padding: 10px; background: var(--bg-card); border-radius: 8px; margin-bottom: 8px;">
@@ -2621,9 +2612,16 @@ function renderizarCarrito() {
                     </div>
                 </div>
                 <div style="display: flex; align-items: center; gap: 8px;">
-                    <button type="button" class="carrito-btn-stepper" data-step="menos" data-idx="${idx}" style="width: 32px; height: 32px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); cursor: pointer; font-size: 1rem;" aria-label="Disminuir">−</button>
-                    <input type="number" class="carrito-input-cantidad" data-idx="${idx}" value="${cantidad}" min="1" max="${stock}" style="width: 80px; text-align: center; padding: 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 1rem; font-weight: 600;">
-                    <button type="button" class="carrito-btn-stepper" data-step="mas" data-idx="${idx}" style="width: 32px; height: 32px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); cursor: pointer; font-size: 1rem;" aria-label="Aumentar">+</button>
+                    <input
+                        type="number"
+                        inputmode="numeric"
+                        class="carrito-input-cantidad"
+                        data-idx="${idx}"
+                        value="${cantidad}"
+                        min="1"
+                        max="${maxVal}"
+                        style="width: 88px; height: 52px;"
+                    >
                 </div>
                 <button type="button" class="carrito-btn-quitar" data-quitar="${idx}" title="Quitar artículo" style="width: 32px; height: 32px; border: none; background: transparent; color: var(--text-muted); cursor: pointer; font-size: 1.2rem; border-radius: 6px;" aria-label="Quitar">✕</button>
             </div>`;
@@ -2633,12 +2631,6 @@ function renderizarCarrito() {
     if (resumenEl) resumenEl.textContent = `${carritoPedido.length} artículo${carritoPedido.length !== 1 ? 's' : ''} en el pedido`;
 
     // Event listeners
-    contenedor.querySelectorAll('.carrito-btn-stepper').forEach(btn => btn.addEventListener('click', () => {
-        const idx = Number(btn.dataset.idx);
-        if (btn.dataset.step === 'mas') incrementarCantidadCarrito(idx);
-        else decrementarCantidadCarrito(idx);
-    }));
-
     contenedor.querySelectorAll('.carrito-input-cantidad').forEach(input => {
         input.addEventListener('change', (e) => {
             const idx = Number(e.target.dataset.idx);
@@ -2655,6 +2647,7 @@ function renderizarCarrito() {
     contenedor.querySelectorAll('[data-quitar]').forEach(btn => btn.addEventListener('click', () => {
         carritoPedido.splice(Number(btn.dataset.quitar), 1);
         renderizarCarrito();
+        actualizarReferenciaPedido();
     }));
 }
 
@@ -2675,6 +2668,23 @@ function configurarPedidos() {
     }
     const form = document.getElementById('formPedido');
     if (form) form.addEventListener('submit', manejarSubmitPedido);
+
+    // Detectar edición manual del campo Referencia
+    const refInput = document.getElementById('referenciaPedido');
+    if (refInput) {
+        refInput.addEventListener('input', () => {
+            refInput.dataset.manualEdit = 'true';
+        });
+    }
+
+    // Detectar edición manual del campo Director / Solicitante
+    const directorInput = document.getElementById('directorPedido');
+    if (directorInput) {
+        directorInput.addEventListener('input', () => {
+            directorInput.dataset.manualEdit = 'true';
+        });
+    }
+
     configurarBuscadorArticulosPedido();
     configurarBuscadorDireccionesPedido();
     cambiarTabPedidos('seguimiento');
@@ -2704,6 +2714,7 @@ async function manejarSubmitPedido(e) {
         || document.getElementById('inputDireccionPedido')?.value?.trim();
     const director = document.getElementById('directorPedido')?.value?.trim() || '';
     const referencia = document.getElementById('referenciaPedido')?.value?.trim() || '';
+    const carpetaRemitos = document.getElementById('carpetaRemitosPedido')?.value?.trim() || '';
 
     if (!direccion) {
         mostrarToast('Seleccioná una dirección', 'error');
@@ -2726,6 +2737,12 @@ async function manejarSubmitPedido(e) {
         const articulo = articulos.find(a => String(a.id) === String(it.id));
         const stock = articulo ? obtenerStock(articulo) : 0;
         const cant = Number(it.cantidad_unidades) || 0;
+
+        // Paso 3: stock = 0 → item inválido, no se puede confirmar
+        if (stock === 0) {
+            mostrarToast(`${it.nombre} quedó sin stock y no se puede confirmar`, 'error');
+            return;
+        }
 
         if (cant > 0) hayConCantidad = true;
         if (cant > stock) {
@@ -2762,7 +2779,7 @@ async function manejarSubmitPedido(e) {
             };
         });
 
-        const payload = { direccion, director, referencia, items };
+        const payload = { direccion, director, referencia, items, carpetaRemitos };
 
         const resultado = modoEdicionPedido
             ? await apiService.post({ accion: 'editarPedido', id: modoEdicionPedido, ...payload })
@@ -2783,6 +2800,8 @@ async function manejarSubmitPedido(e) {
             document.getElementById('direccionPedido').value = '';
             document.getElementById('directorPedido').value = '';
             document.getElementById('referenciaPedido').value = '';
+            document.getElementById('carpetaRemitosPedido').value = '';
+            document.getElementById('referenciaPedido').dataset.manualEdit = 'false';
             if (btn) btn.textContent = 'Confirmar pedido';
             renderizarCarrito();
             await cargarListaPedidos();
@@ -2795,6 +2814,8 @@ async function manejarSubmitPedido(e) {
             document.getElementById('direccionPedido').value = '';
             document.getElementById('directorPedido').value = '';
             document.getElementById('referenciaPedido').value = '';
+            document.getElementById('carpetaRemitosPedido').value = '';
+            document.getElementById('referenciaPedido').dataset.manualEdit = 'false';
             if (btn) btn.textContent = 'Confirmar pedido';
             renderizarCarrito();
 
@@ -2864,6 +2885,33 @@ function agregarAlCarrito(item) {
         });
     }
     renderizarCarrito();
+    actualizarReferenciaPedido();
+}
+
+function actualizarReferenciaPedido() {
+    const refInput = document.getElementById('referenciaPedido');
+    if (!refInput) return;
+
+    // Si el usuario ya escribió algo manualmente, no sobrescribir
+    if (refInput.dataset.manualEdit === 'true') return;
+
+    if (carritoPedido.length === 0) {
+        refInput.value = '';
+        return;
+    }
+
+    // Obtener categorías únicas del carrito
+    const categorias = [...new Set(carritoPedido.map(it => it.categoria).filter(c => c && c.trim()))];
+
+    if (categorias.length === 1) {
+        // Todos los artículos tienen la misma categoría -> usar esa
+        refInput.value = categorias[0];
+    } else if (categorias.length > 1) {
+        // Múltiples categorías -> usar la del primer artículo
+        refInput.value = carritoPedido[0].categoria || '';
+    } else {
+        refInput.value = '';
+    }
 }
 
 function configurarBuscadorDireccionesPedido() {
@@ -2892,9 +2940,18 @@ function configurarBuscadorDireccionesPedido() {
         filter: (items, termino) => {
             const terminoNorm = normalizarTexto(termino);
             if (!terminoNorm) return [];
+            // Fuzzy search tolerante: si el término es muy corto (≤3 chars),
+            // buscamos coincidencia parcial simple sin requerir que todas las palabras matcheen
             const palabras = terminoNorm.split(/\s+/).filter(p => p.length > 0);
+            const esMuyCorto = terminoNorm.length <= 3 && palabras.length === 1;
+
             return items.filter(item => {
                 const textoCompleto = normalizarTexto((item.nombre || '') + ' ' + (item.tipo || '')).replace(/[-_/]/g, ' ');
+                if (esMuyCorto) {
+                    // Búsqueda simple: el término está contenido en cualquier parte
+                    return textoCompleto.includes(terminoNorm);
+                }
+                // Búsqueda normal: todas las palabras deben estar presentes
                 return palabras.every(palabra => textoCompleto.includes(palabra));
             });
         },
@@ -2904,20 +2961,60 @@ function configurarBuscadorDireccionesPedido() {
                 // Buscar director en caché para texto libre también
                 const dirLibre = item.value.trim();
                 if (dirLibre) autocompletarDirectorPorDireccion(dirLibre);
+                // Limpiar carpetaRemitos para texto libre
+                const carpetaInput = document.getElementById('carpetaRemitosPedido');
+                if (carpetaInput) carpetaInput.value = '';
                 return;
             }
             input.value = item.nombre;
             hidden.value = item.nombre;
+            // Guardar carpetaRemitos de la dirección seleccionada
+            const carpetaInput = document.getElementById('carpetaRemitosPedido');
+            if (carpetaInput && item.carpetaRemitos) {
+                carpetaInput.value = item.carpetaRemitos;
+            }
             // Auto-aprendizaje: usar director de la dirección si existe, sino fallback a historial
+            // PERO no sobrescribir si el usuario editó manualmente el director
             const directorInput = document.getElementById('directorPedido');
-            if (item.director && item.director.trim() && directorInput) {
-                directorInput.value = item.director.trim();
-            } else {
-                autocompletarDirectorPorDireccion(item.nombre);
+            const directorEditadoManual = directorInput && directorInput.dataset.manualEdit === 'true';
+
+            if (!directorEditadoManual) {
+                if (item.director && item.director.trim() && directorInput) {
+                    directorInput.value = item.director.trim();
+                } else {
+                    autocompletarDirectorPorDireccion(item.nombre);
+                }
+            }
+        },
+        onClose: () => {
+            // Limpieza en cascada: si el usuario borró la dirección, limpiar director y carpetaRemitos
+            if (!input.value.trim()) {
+                hidden.value = '';
+                const directorInput = document.getElementById('directorPedido');
+                if (directorInput) {
+                    directorInput.value = '';
+                    delete directorInput.dataset.manualEdit; // Resetear flag de edición manual
+                }
+                const carpetaInput = document.getElementById('carpetaRemitosPedido');
+                if (carpetaInput) carpetaInput.value = '';
             }
         }
     });
     dropdownInstances.push(instance);
+
+    // Paso 2: Listener adicional para detectar borrado directo (tecla Backspace/Delete sin usar dropdown)
+    input.addEventListener('input', () => {
+        if (!input.value.trim()) {
+            hidden.value = '';
+            const directorInput = document.getElementById('directorPedido');
+            if (directorInput) {
+                directorInput.value = '';
+                delete directorInput.dataset.manualEdit;
+            }
+            const carpetaInput = document.getElementById('carpetaRemitosPedido');
+            if (carpetaInput) carpetaInput.value = '';
+        }
+    });
 }
 
 // Busca en pedidosCache el último director que pidió en esa dirección y lo pone en #directorPedido
@@ -2973,22 +3070,6 @@ function cambiarTabPedidos(tab) {
 // Simplificado: ya no se usa, el resumen se actualiza en renderizarCarrito()
 function actualizarTotalCarrito() {
     // No-op: el resumen "X artículos en el pedido" se maneja en renderizarCarrito()
-}
-
-function incrementarCantidadCarrito(idx) {
-    if (!carritoPedido[idx]) return;
-    const articulo = articulos.find(a => String(a.id) === String(carritoPedido[idx].id));
-    const stock = articulo ? obtenerStock(articulo) : 999999;
-    if (carritoPedido[idx].cantidad_unidades < stock) {
-        carritoPedido[idx].cantidad_unidades += 1;
-        renderizarCarrito();
-    }
-}
-
-function decrementarCantidadCarrito(idx) {
-    if (!carritoPedido[idx]) return;
-    carritoPedido[idx].cantidad_unidades = Math.max(1, carritoPedido[idx].cantidad_unidades - 1);
-    renderizarCarrito();
 }
 
 function fechaLocalPedido(pedido) {
