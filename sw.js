@@ -11,7 +11,6 @@ const STATIC_ASSETS = [
   '/InventarioPro/js/script.js',
   '/InventarioPro/js/services/ApiService.js',
   '/InventarioPro/js/services/ArticulosService.js',
-  '/InventarioPro/js/sidebar.js',
   '/InventarioPro/js/theme-init.js',
   '/InventarioPro/js/Config.js',
   '/InventarioPro/manifest.json',

@@ -87,9 +87,16 @@ function navegarAPagina(nombre) {
     document.querySelectorAll('.pagina').forEach(p => p.classList.remove('activa'));
     const target = document.getElementById('pagina-' + nombre);
     if (target) target.classList.add('activa');
-    document.querySelectorAll('.sidebar-link').forEach(e => e.classList.remove('is-active'));
-    const activo = document.querySelector(`.sidebar-link[data-page="${nombre}"]`);
-    if (activo) activo.classList.add('is-active');
+
+    // Actualizar nav tabs (nueva navegación top-navbar)
+    document.querySelectorAll('.nav-tab[data-page], .nav-dropdown-item[data-page]').forEach(e => {
+        e.removeAttribute('aria-current');
+    });
+    const activo = document.querySelector(`.nav-tab[data-page="${nombre}"], .nav-dropdown-item[data-page="${nombre}"]`);
+    if (activo) activo.setAttribute('aria-current', 'page');
+
+    // Cerrar dropdowns abiertos al navegar
+    document.querySelectorAll('.nav-dropdown[open], .nav-more[open]').forEach(d => d.removeAttribute('open'));
 
     // Inicializar buscadores según la página (anti-doble-init dentro de cada función)
     if (nombre === 'entradas') {
@@ -117,16 +124,11 @@ function navegarAPagina(nombre) {
         cargarArticulosCalle3();
         configurarBuscadorCalle3();
     }
-
-    const sidebar = document.getElementById('sidebar');
-    const overlay = document.getElementById('sidebarOverlay');
-    // Sidebar es overlay en TODAS las pantallas ahora, cerrar siempre al navegar
-    if (sidebar) sidebar.classList.remove('open');
-    if (overlay) overlay.classList.remove('show');
 }
 
 function configurarNavegacion() {
-    document.querySelectorAll('.sidebar-link').forEach(e => {
+    // Navegación principal: nav tabs y dropdown items
+    document.querySelectorAll('.nav-tab[data-page], .nav-dropdown-item[data-page], .nav-new[data-page]').forEach(e => {
         e.addEventListener('click', function(ev) {
             ev.preventDefault();
             const page = this.dataset.page;
