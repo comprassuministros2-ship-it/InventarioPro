@@ -270,14 +270,15 @@ body {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
     border: 1px solid rgba(148, 163, 184, 0.15);
     background: rgba(15, 23, 42, 0.4);
     color: #e2e8f0;
     cursor: pointer;
     transition: background 0.2s, border-color 0.2s, color 0.2s;
+    flex-shrink: 0;
 }
 
 .icon-btn:hover {
@@ -4256,6 +4257,156 @@ body {
         flex-direction: column;
     }
     .carrito-resumen .btn-submit { width: 100%; }
+
+    /* ===== NUEVO PEDIDO — Mobile UX Improvements ===== */
+
+    /* Accordion for "Datos del pedido" */
+    .pedidos-accordion {
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        overflow: hidden;
+        margin-bottom: 0.75rem;
+        background: var(--bg-card);
+    }
+
+    .pedidos-accordion-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        padding: 0.9rem 1.2rem;
+        background: var(--bg-card);
+        border: none;
+        cursor: pointer;
+        transition: background 0.15s;
+        user-select: none;
+        font-size: 1rem;
+        font-weight: 600;
+        color: var(--text);
+        text-align: left;
+    }
+
+    .pedidos-accordion-header:hover {
+        background: var(--bg-hover);
+    }
+
+    .pedidos-accordion-header[aria-expanded="true"] {
+        background: var(--accent-soft);
+        border-bottom: 1px solid var(--border);
+    }
+
+    .accordion-chevron {
+        width: 20px;
+        height: 20px;
+        color: var(--text-muted);
+        flex-shrink: 0;
+        transition: transform 0.2s ease;
+    }
+
+    .pedidos-accordion-header[aria-expanded="true"] .accordion-chevron {
+        transform: rotate(90deg);
+    }
+
+    .pedidos-accordion-body {
+        display: none;
+        padding: 0;
+        background: var(--bg);
+    }
+
+    .pedidos-accordion-body.open {
+        display: block;
+    }
+
+    .pedidos-accordion-body > .form-group:first-child {
+        margin-top: 0.75rem;
+    }
+
+    .pedidos-accordion-body > .form-group:last-child {
+        margin-bottom: 0.75rem;
+    }
+
+    /* Sticky article search bar */
+    .buscador-articulo-group--sticky {
+        position: sticky;
+        top: var(--navbar-height, 52px);
+        z-index: 100;
+        background: var(--bg);
+        padding-bottom: 0.5rem;
+        border-bottom: 1px solid var(--border);
+        margin-bottom: 0.75rem;
+    }
+
+    /* Bottom-sheet carrito handle */
+    .carrito-contenedor {
+        max-height: 0;
+        overflow: hidden;
+        transition: max-height 0.3s ease;
+    }
+
+    .carrito-contenedor.open {
+        max-height: 50vh;
+        overflow-y: auto;
+    }
+
+    .carrito-resumen {
+        position: sticky;
+        bottom: 0;
+        z-index: 50;
+        background: var(--bg-card);
+        border-top: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+        border-radius: 12px 12px 0 0;
+        box-shadow: 0 -4px 12px rgba(0,0,0,0.1);
+    }
+
+    .carrito-resumen.open {
+        border-radius: 12px 12px 0 0;
+    }
+
+    /* Quick-add button in article dropdown */
+    .dropdown-item-quickadd {
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        background: var(--accent);
+        color: white;
+        border: none;
+        font-size: 1.25rem;
+        line-height: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex-shrink: 0;
+        margin-left: 0.5rem;
+    }
+
+    .dropdown-item-quickadd:active {
+        transform: scale(0.95);
+    }
+
+    .dropdown-item-quickadd:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+    }
+
+    /* Ensure dropdown items use flex for quick-add button */
+    .dropdown-lista .dropdown-item {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .dropdown-item-name {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .dropdown-item-stock {
+        font-size: 0.75rem;
+        color: var(--text-muted);
+        white-space: nowrap;
+    }
 }
 
 /* =========================================

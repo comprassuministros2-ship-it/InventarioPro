@@ -2707,6 +2707,11 @@ function configurarPedidos() {
 
     configurarBuscadorArticulosPedido();
     configurarBuscadorDireccionesPedido();
+
+    // Mobile UX improvements
+    initPedidosAccordion();
+    initCarritoBottomSheet();
+
     cambiarTabPedidos('seguimiento');
     cargarPedidos();
 
@@ -2880,7 +2885,12 @@ function configurarBuscadorArticulosPedido() {
         maxResults: 10,
         renderItem: (item) => {
             const stock = obtenerStock ? obtenerStock(item) : '—';
-            return `${escapeHtml(item.articulo)} <span class="id-articulo">Stock ${stock}</span>`;
+            // Quick-add button for mobile (adds 1 unit without opening quantity modal)
+            return `
+                <span class="dropdown-item-name">${escapeHtml(item.articulo)}</span>
+                <span class="dropdown-item-stock">Stock ${stock}</span>
+                <button type="button" class="dropdown-item-quickadd" aria-label="Agregar 1 unidad de ${escapeHtml(item.articulo)}" data-id="${escapeHtml(item.id)}">+</button>
+            `;
         },
         onSelect: (item) => {
             if (item.freeText) return;
@@ -2889,19 +2899,121 @@ function configurarBuscadorArticulosPedido() {
         }
     });
     dropdownInstances.push(instance);
+
+    // Quick-add button handler (event delegation on dropdown)
+    dropdown.addEventListener('click', (e) => {
+        const btn = e.target.closest('.dropdown-item-quickadd');
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const itemId = btn.dataset.id;
+        const item = articulos.find(a => String(a.id) === String(itemId));
+        if (item) {
+            agregarAlCarrito(item, 1); // Add exactly 1 unit
+            input.value = '';
+            instance.close();
+        }
+    });
 }
 
-function agregarAlCarrito(item) {
+/* ============================================================
+   MOBILE UX: Nuevo Pedido — Accordion + Bottom Sheet
+   ============================================================ */
+
+/**
+ * Inicializa el acordeón "Datos del pedido" con auto-collapse
+ * cuando se autocompleta el director desde la dirección seleccionada.
+ */
+function initPedidosAccordion() {
+    const accordion = document.querySelector('[data-accordion="datos-pedido"]');
+    if (!accordion) return;
+
+    const header = accordion.querySelector('.pedidos-accordion-header');
+    const body = accordion.querySelector('.pedidos-accordion-body');
+    if (!header || !body) return;
+
+    // Toggle on header click
+    header.addEventListener('click', () => {
+        const isOpen = body.classList.toggle('open');
+        header.setAttribute('aria-expanded', String(isOpen));
+    });
+
+    // Auto-close when director is auto-populated from dirección
+    const directorInput = document.getElementById('directorPedido');
+    const direccionHidden = document.getElementById('direccionPedido');
+
+    if (!directorInput || !direccionHidden) return;
+
+    const observer = new MutationObserver(() => {
+        const direccionVal = direccionHidden.value;
+        const directorVal = directorInput.value;
+        // Only auto-close if both have values and accordion is currently open
+        if (direccionVal && directorVal && body.classList.contains('open')) {
+            body.classList.remove('open');
+            header.setAttribute('aria-expanded', 'false');
+        }
+    });
+
+    observer.observe(direccionHidden, { attributes: true, attributeFilter: ['value'] });
+    observer.observe(directorInput, { attributes: true, attributeFilter: ['value'] });
+
+    // Cleanup observer when tab changes (optional, but good practice)
+    // We'll store it on the accordion for potential cleanup
+    accordion._directorObserver = observer;
+}
+
+/**
+ * Inicializa el bottom-sheet del carrito (tap/drag en carrito-resumen)
+ */
+function initCarritoBottomSheet() {
+    const carrito = document.getElementById('carritoPedido');
+    const handle = document.querySelector('.carrito-resumen');
+    if (!carrito || !handle) return;
+
+    let startY = 0;
+    let isOpen = false;
+
+    const open = () => {
+        carrito.classList.add('open');
+        handle.classList.add('open');
+        isOpen = true;
+    };
+    const close = () => {
+        carrito.classList.remove('open');
+        handle.classList.remove('open');
+        isOpen = false;
+    };
+    const toggle = () => (isOpen ? close() : open());
+
+    // Click on handle (but not on the Confirmar button)
+    handle.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return; // Don't toggle on Confirmar button
+        toggle();
+    });
+
+    // Touch drag: drag up to open, drag down to close
+    handle.addEventListener('touchstart', (e) => {
+        startY = e.touches[0].clientY;
+    }, { passive: true });
+
+    handle.addEventListener('touchend', (e) => {
+        const deltaY = startY - e.changedTouches[0].clientY;
+        if (deltaY > 30) open();      // Drag up → open
+        else if (deltaY < -30) close(); // Drag down → close
+    }, { passive: true });
+}
+
+function agregarAlCarrito(item, cantidad = 1) {
     const existente = carritoPedido.find(x => String(x.id) === String(item.id));
 
     if (existente) {
-        existente.cantidad_unidades += 1;
+        existente.cantidad_unidades += cantidad;
     } else {
         carritoPedido.push({
             id: item.id,
             nombre: item.articulo,
             categoria: item.categoriaID || '',
-            cantidad_unidades: 1  // Inicia en 1 unidad
+            cantidad_unidades: cantidad
         });
     }
     renderizarCarrito();
@@ -3502,9 +3614,8 @@ function aplicarTema(tema) {
 }
 
 function actualizarBotonTema(tema) {
-    const btn = document.querySelector('.theme-toggle');
-    if (!btn) return;
-    btn.textContent = tema === 'dark' ? 'Modo claro' : 'Modo oscuro';
+    // No hacemos nada: el CSS maneja el icono via [data-theme="light"] .icon-sun/.icon-moon
+    // Esta función se mantiene por compatibilidad si se necesita lógica extra en el futuro
 }
 
 function inicializarTema() {
@@ -3520,7 +3631,7 @@ function inicializarTema() {
 
     aplicarTema(tema);
 
-    const btn = document.querySelector('.theme-toggle');
+    const btn = document.querySelector('#themeToggle');
     if (btn) {
         btn.addEventListener('click', () => {
             const actual = document.documentElement.getAttribute('data-theme');
