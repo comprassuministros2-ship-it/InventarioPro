@@ -92,6 +92,12 @@ function buildDetailsHTML({ items = [], direccion = '', solicitante = '', refere
  * Abre el modal con la configuración dada
  */
 function openModal(config) {
+    // Cleanup previo si hay un modal abierto (evita memory leak por llamados repetidos)
+    if (modalState.cleanup) {
+        modalState.cleanup();
+        modalState.cleanup = null;
+    }
+
     initElements();
 
     const {

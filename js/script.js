@@ -651,6 +651,35 @@ function configurarBuscador() {
     });
 }
 
+function configurarBuscadorGlobal() {
+    const input = document.getElementById("globalSearch");
+    if (!input) return;
+    let timeoutBusqueda = null;
+    input.addEventListener("input", () => {
+        clearTimeout(timeoutBusqueda);
+        timeoutBusqueda = setTimeout(() => {
+            const termino = input.value.trim();
+            const paginaActiva = document.querySelector('.pagina.activa')?.id?.replace('pagina-', '') || 'inventario';
+
+            if (paginaActiva === 'inventario' || paginaActiva === 'calle3') {
+                const resultados = aplicarFiltro(filtrarArticulos(termino));
+                renderizarArticulos(resultados);
+                // Sincronizar input local si existe
+                const inputLocal = document.getElementById('inputBusqueda');
+                if (inputLocal && inputLocal !== input) inputLocal.value = termino;
+            } else if (paginaActiva === 'pedidos') {
+                filtroBusquedaPedidos = termino;
+                renderizarHojaSeguimiento();
+                // Sincronizar input local si existe (por compatibilidad)
+                const inputLocal = document.getElementById('inputBusquedaPedidos');
+                if (inputLocal && inputLocal !== input) inputLocal.value = termino;
+            } else if (paginaActiva === 'movimientos') {
+                cargarMovimientos({ busqueda: termino });
+            }
+        }, 300);
+    });
+}
+
 function configurarBuscadorCalle3() {
     const input = document.getElementById("inputBusquedaCalle3");
     if (!input) return;
@@ -2657,17 +2686,6 @@ function configurarPedidos() {
     document.querySelectorAll('[data-tab-pedidos]').forEach(btn => btn.addEventListener('click', () => cambiarTabPedidos(btn.dataset.tabPedidos)));
     document.querySelectorAll('[data-filtro-fecha]').forEach(btn => btn.addEventListener('click', () => { filtroFechaSeguimiento = btn.dataset.filtroFecha; document.querySelectorAll('[data-filtro-fecha]').forEach(chip => chip.classList.toggle('activo', chip === btn)); renderizarHojaSeguimiento(); }));
     document.querySelectorAll('[data-filtro-estado]').forEach(btn => btn.addEventListener('click', () => { filtroEstadoSeguimiento = filtroEstadoSeguimiento === btn.dataset.filtroEstado ? 'todos' : btn.dataset.filtroEstado; document.querySelectorAll('[data-filtro-estado]').forEach(chip => chip.classList.toggle('activo', chip.dataset.filtroEstado === filtroEstadoSeguimiento)); renderizarHojaSeguimiento(); }));
-    const inputBusqueda = document.getElementById('inputBusquedaPedidos');
-    if (inputBusqueda) {
-        let timeoutBusqueda = null;
-        inputBusqueda.addEventListener('input', () => {
-            clearTimeout(timeoutBusqueda);
-            timeoutBusqueda = setTimeout(() => {
-                filtroBusquedaPedidos = inputBusqueda.value.trim();
-                renderizarHojaSeguimiento();
-            }, 300);
-        });
-    }
     const form = document.getElementById('formPedido');
     if (form) form.addEventListener('submit', manejarSubmitPedido);
 
@@ -3722,6 +3740,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     configurarNavegacion();
     configurarMenu();
     configurarBuscador();
+    configurarBuscadorGlobal();
+    configurarCerrarDropdownsNav();
     configurarMovimientos();
     configurarModalDireccion();
     configurarModalArticulo();
@@ -3790,6 +3810,63 @@ document.addEventListener('DOMContentLoaded', async () => {
     const hash = window.location.hash.replace('#', '');
     if (hash === 'direcciones') cargarDirecciones();
     if (hash === 'dashboard') cargarDashboard();
+
+    // ============================================================
+    // Dropdowns Nav — posicionamiento fixed (evita stacking context)
+    // ============================================================
+    function posicionarDropdownNav() {
+        document.querySelectorAll('details.nav-dropdown[open], details.nav-more[open]').forEach(details => {
+            const summary = details.querySelector('summary.nav-tab');
+            const menu = details.querySelector('.nav-dropdown-menu');
+            if (!summary || !menu) return;
+
+            const rect = summary.getBoundingClientRect();
+            menu.style.top = `${rect.bottom + 4}px`;
+            menu.style.left = `${rect.left}px`;
+        });
+    }
+
+    function configurarDropdownsNav() {
+        // Reposicionar al abrir/cerrar
+        document.querySelectorAll('details.nav-dropdown, details.nav-more').forEach(details => {
+            details.addEventListener('toggle', () => {
+                if (details.open) {
+                    // Pequeño delay para que el layout se estabilice
+                    requestAnimationFrame(posicionarDropdownNav);
+                }
+            });
+        });
+
+        // Reposicionar al hacer scroll/resize
+        let rafPending = false;
+        const scheduleReposition = () => {
+            if (!rafPending) {
+                rafPending = true;
+                requestAnimationFrame(() => {
+                    posicionarDropdownNav();
+                    rafPending = false;
+                });
+            }
+        };
+        window.addEventListener('scroll', scheduleReposition, { passive: true });
+        window.addEventListener('resize', scheduleReposition);
+
+        // Cerrar otros dropdowns al abrir uno (name="nav" ya hace esto nativamente en <details>)
+    }
+
+    // Cierra dropdowns nav al hacer click fuera
+    function configurarCerrarDropdownsNav() {
+        document.addEventListener('click', (e) => {
+            // Si el click NO está dentro de un <details> nav-dropdown/nav-more, cerrar todos
+            const dentroDeDropdown = e.target.closest('details.nav-dropdown, details.nav-more');
+            if (!dentroDeDropdown) {
+                document.querySelectorAll('details.nav-dropdown[open], details.nav-more[open]').forEach(d => d.removeAttribute('open'));
+            }
+        }, true); // capture phase para interceptar antes que otros handlers
+    }
+
+    configurarDropdownsNav();
+    configurarCerrarDropdownsNav();
 
     // ============================================================
     // Atajos de teclado globales (Hotkeys)

@@ -32,7 +32,7 @@ function doGet(e) {
 }
 
 // ============================================================
-// 02. DO POST
+// 02. DO POST+-&VQAZB=
 // ============================================================
 
 function doPost(e) {
@@ -185,11 +185,11 @@ function construirFecha(fecha) {
 
 function escaparHTML(txt) {
   return String(txt || "")
-    .replace(/&/g, "&")
-    .replace(/</g, "<")
-    .replace(/>/g, ">")
-    .replace(/"/g, """)
-    .replace(/'/g, "'");
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function generarIDCorto() {
@@ -696,6 +696,9 @@ function registrarSalida(id, cantidad, destino, factura, observacion, fecha) {
     }
 
     const stockNuevo = stockActual - cantidadNum;
+    if (stockNuevo < 0) {
+      return { exito: false, error: "Stock insuficiente" };
+    }
     hojaArt.getRange(filaArt, 3).setValue(stockNuevo);
 
     const hojaMov = ss.getSheetByName("Movimientos");

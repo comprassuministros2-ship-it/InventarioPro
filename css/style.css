@@ -165,7 +165,7 @@ body {
     grid-area: brandbar / mainnav;
     position: sticky;
     top: 0;
-    z-index: 1000;
+    z-index: 10000;
     background: #1e293b; /* navy fallback */
     border-bottom: 1px solid var(--border);
 }
@@ -393,16 +393,14 @@ body {
 }
 
 .nav-dropdown-menu {
-    position: absolute;
-    top: calc(100% + 4px);
-    left: 0;
+    position: fixed;
     min-width: 180px;
     padding: 6px;
     background: var(--bg-card);
     border: 1px solid var(--border);
     border-radius: 10px;
     box-shadow: var(--shadow-md);
-    z-index: 1050;
+    z-index: 10001;
     opacity: 0;
     visibility: hidden;
     transform: translateY(-8px);
@@ -501,7 +499,7 @@ body {
 /* --- Main content area --- */
 .main-content {
     grid-area: main;
-    padding: 1.5rem 2rem 2rem 2rem;
+    padding: 1.5rem 1.5rem 2rem 1.5rem;
     width: 100%;
     max-width: 100%;
     overflow-y: auto;
@@ -642,7 +640,7 @@ body {
    ========================================= */
 .main-content {
     grid-area: main;
-    padding: 0 2rem 2rem 2rem;
+    padding: 0 1.5rem 2rem 1.5rem;
     width: 100%;
     max-width: 100%;
     overflow-y: auto;
@@ -1195,7 +1193,7 @@ body {
    ========================================= */
 .inventario-cards-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
     gap: 1rem;
     width: 100%;
     align-items: start;
@@ -1222,13 +1220,13 @@ body {
 /* Tablets - 3-4 columnas */
 @media (max-width: 1299px) and (min-width: 1024px) {
     .inventario-cards-grid {
-        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
     }
 }
 
 @media (max-width: 1023px) and (min-width: 768px) {
     .inventario-cards-grid {
-        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
     }
 }
 
@@ -1681,18 +1679,18 @@ body {
     font-style: italic;
 }
 
-/* Contenedor centrado para contenido de páginas */
+/* Contenedor centrado para contenido de páginas — ancho casi completo en desktop */
 .page-content {
-    max-width: 1400px;
+    max-width: 1600px;
     margin: 0 auto;
-    padding: 0 2rem;
+    padding: 0 1.5rem;
 }
 
 /* Alinear page-header con el contenido centrado */
 .page-header {
-    max-width: 1400px;
+    max-width: 1600px;
     margin: 2rem auto;
-    padding: 0 2rem;
+    padding: 0 1.5rem;
 }
 
 /* Pedidos: usar ancho completo para la tabla de seguimiento */
@@ -3758,9 +3756,9 @@ body {
 .pedidos-filtros {
     display: flex;
     flex-wrap: wrap;
-    justify-content: space-between;
+    justify-content: center;
     align-items: center;
-    gap: .75rem;
+    gap: 1.5rem;
     margin: 0 auto 0;  /* Sin gap inferior: se une visualmente a la tabla */
     max-width: 1400px;
     padding: .75rem 1rem;
