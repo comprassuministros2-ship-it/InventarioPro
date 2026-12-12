@@ -45,6 +45,10 @@ function doPost(e) {
     let resultado;
 
     switch (body.accion) {
+      case "login":
+        resultado = login(body.usuario || "", body.password || "");
+        break;
+
       case "registrarEntrada":
         resultado = registrarEntrada(body.id, body.cantidad, body.proveedor || body.destino || "", body.ordenCompra || body.factura || "", body.tipoCompra || "", body.observacion || "", body.fecha || "", body.incompleto === true);
         break;
@@ -201,6 +205,107 @@ function normalizarNombreDireccion(nombre) {
   n = n.normalize("NFD").replace(/[̀-ͯ]/g, "");
   n = n.replace(/direcion/g, "direccion").replace(/\s+/g, " ");
   return n;
+}
+
+// ============================================================
+// 03b. AUTENTICACIÓN — Login contra hoja Usuarios
+// ============================================================
+
+// Secret para HMAC-SHA256 (guardado en Script Properties)
+function obtenerAuthSecret() {
+  return PropertiesService.getScriptProperties().getProperty("AUTH_SECRET") || "inventariopro-secret-change-me";
+}
+
+// Hash de contraseña con HMAC-SHA256
+function hashPassword(password) {
+  const secret = obtenerAuthSecret();
+  const signature = Utilities.computeHmacSha256Signature(password, secret);
+  return Utilities.base64Encode(signature);
+}
+
+// Verificar contraseña
+function verificarPassword(password, hash) {
+  return hashPassword(password) === hash;
+}
+
+// Login: busca en hoja Usuarios (cols: usuario, password_hash, rol, activo, ultimo_login)
+function login(usuario, password) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const hoja = ss.getSheetByName("Usuarios");
+
+  if (!hoja) {
+    return { exito: false, error: "Sistema de usuarios no configurado" };
+  }
+
+  const datos = hoja.getDataRange().getValues();
+  const usuarioNorm = String(usuario || "").trim().toLowerCase();
+
+  for (let i = 1; i < datos.length; i++) {
+    const user = String(datos[i][0] || "").trim().toLowerCase();
+    const hash = String(datos[i][1] || "").trim();
+    const rol = String(datos[i][2] || "").trim().toLowerCase();
+    const activo = String(datos[i][3] || "").trim().toUpperCase();
+
+    if (user === usuarioNorm) {
+      if (activo !== "SI") {
+        return { exito: false, error: "Usuario inactivo" };
+      }
+
+      if (!verificarPassword(password, hash)) {
+        return { exito: false, error: "Credenciales inválidas" };
+      }
+
+      // Login exitoso: actualizar ultimo_login
+      try {
+        hoja.getRange(i + 1, 5).setValue(new Date());
+      } catch (e) {
+        console.warn("No se pudo actualizar ultimo_login: " + e.message);
+      }
+
+      const nombre = String(datos[i][6] || "").trim() || usuario;
+
+      // Generar token simple (opaco, validado por backend en cada request si se desea)
+      const token = Utilities.base64Encode(JSON.stringify({
+        u: usuario,
+        r: rol,
+        t: Date.now()
+      }));
+
+      return {
+        exito: true,
+        token: token,
+        usuario: {
+          usuario: usuario,
+          nombre: nombre,
+          rol: rol  // 'admin' | 'autoridad'
+        }
+      };
+    }
+  }
+
+  return { exito: false, error: "Credenciales inválidas" };
+}
+
+// ============================================================
+// 03c. DRIVE HELPERS — Carpetas por Dirección
+// ============================================================
+
+// Obtiene o crea carpeta en Drive por nombre de Dirección
+function obtenerOCrearCarpetaRemitos(nombreDireccion) {
+  const nombre = String(nombreDireccion || "").trim();
+  if (!nombre) {
+    throw new Error("Nombre de dirección vacío");
+  }
+
+  const folders = DriveApp.getFoldersByName(nombre);
+  if (folders.hasNext()) {
+    return folders.next();
+  }
+
+  // Crear carpeta nueva
+  const nuevaCarpeta = DriveApp.createFolder(nombre);
+  console.log("✅ Carpeta Drive creada: " + nombre + " (ID: " + nuevaCarpeta.getId() + ")");
+  return nuevaCarpeta;
 }
 
 // ============================================================
@@ -901,20 +1006,39 @@ function obtenerUltimasSalidas(cantidad) {
 }
 
 function listarMovimientos(idArticulo) {
-  const hoja = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Movimientos");
-  if (!hoja) return [];
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const hojaMov = ss.getSheetByName("Movimientos");
+  const hojaPed = ss.getSheetByName("Pedidos");
 
-  const datos = hoja.getDataRange().getValues();
-  datos.shift();
+  if (!hojaMov) return [];
+
+  const datosMov = hojaMov.getDataRange().getValues();
+  datosMov.shift();
+
+  // Cargar PDF URLs de Pedidos (columna H = índice 7) indexados por nroRemito
+  const pdfUrlPorRemito = {};
+  if (hojaPed) {
+    const datosPed = hojaPed.getDataRange().getValues();
+    for (let i = 1; i < datosPed.length; i++) {
+      const nroRemito = String(datosPed[i][7] || "").trim(); // Columna H: PDF_Remito / nroRemito
+      const pdfUrl = String(datosPed[i][7] || "").trim();   // Misma columna por ahora
+      if (nroRemito) {
+        pdfUrlPorRemito[nroRemito] = pdfUrl;
+      }
+    }
+  }
 
   const resultado = [];
 
-  for (let i = 0; i < datos.length; i++) {
-    const fila = datos[i];
+  for (let i = 0; i < datosMov.length; i++) {
+    const fila = datosMov[i];
 
     if (idArticulo && String(fila[1]).trim() !== String(idArticulo).trim()) {
       continue;
     }
+
+    const remito = String(fila[6] || ""); // Columna G: ordenCompra = nroRemito para salidas
+    const pdfUrl = remito ? (pdfUrlPorRemito[remito] || "") : "";
 
     resultado.push({
       fecha: fila[0] instanceof Date ? fila[0].toISOString() : String(fila[0]),
@@ -925,7 +1049,9 @@ function listarMovimientos(idArticulo) {
       proveedor: String(fila[5] || ""),
       ordenCompra: String(fila[6] || ""),
       tipoCompra: String(fila[7] || ""),
-      observacion: String(fila[8] || "")
+      observacion: String(fila[8] || ""),
+      remito: remito,
+      pdfUrl: pdfUrl
     });
   }
 
@@ -1866,11 +1992,11 @@ function generarRemitoEntrega(idPedido) {
 
     CacheService.getScriptCache().remove("articulos_v1");
 
-    // ✅ GENERA PDF CON FIRMAS (usa carpetaRemitos del pedido si existe)
+    // ✅ GENERA PDF CON FIRMAS (usa carpeta por Dirección - crear si no existe)
     let pdfUrl = "";
 
     try {
-      pdfUrl = generarRemitoEntregaPDF(pedido, items, nroRemito, pedido.carpetaRemitos);
+      pdfUrl = generarRemitoEntregaPDF(pedido, items, nroRemito, pedido.direccion);
     } catch (err) {
       pdfUrl = "ERROR_PDF: " + err.message;
     }
@@ -2010,36 +2136,13 @@ function generarYGuardarRemitoPDF(pedido, items, nroRemito) {
 // NUEVO: PDF REMITO ENTREGA CON FIRMAS (Entrega / Recibe)
 // ------------------------------------------------------------
 
-function generarRemitoEntregaPDF(pedido, items, nroRemito, carpetaRemitos) {
+function generarRemitoEntregaPDF(pedido, items, nroRemito, nombreDireccion) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const hojaConfig = ss.getSheetByName("Configuracion");
 
-  // Resolver carpeta de Drive: usar carpetaRemitos del pedido o fallback a CARPETA_REMITOS_ID
-  let carpetaDestino = null;
-
-  if (carpetaRemitos && carpetaRemitos.trim()) {
-    try {
-      const folders = DriveApp.getFoldersByName(carpetaRemitos.trim());
-      let count = 0;
-      while (folders.hasNext()) {
-        carpetaDestino = folders.next();
-        count++;
-        if (count > 1) {
-          console.warn("⚠️ Múltiples carpetas con el nombre '" + carpetaRemitos.trim() + "'. Usando la primera: " + carpetaDestino.getId());
-        }
-      }
-    } catch (e) {
-      console.warn("⚠️ Error buscando carpeta por nombre '" + carpetaRemitos.trim() + "': " + e.message + ". Usando fallback.");
-    }
-  }
-
-  if (!carpetaDestino) {
-    try {
-      carpetaDestino = DriveApp.getFolderById(CARPETA_REMITOS_ID);
-    } catch (e) {
-      throw new Error("No se pudo acceder a la carpeta de remitos (fallback CARPETA_REMITOS_ID): " + e.message);
-    }
-  }
+  // Resolver carpeta de Drive: SIEMPRE usar carpeta por Dirección (crear si no existe)
+  // nombreDireccion viene de pedido.direccion (ej. "PLM Calle 3")
+  const carpetaDestino = obtenerOCrearCarpetaRemitos(nombreDireccion);
 
   const textoRemito = hojaConfig
     ? hojaConfig.getRange("B1").getValue()

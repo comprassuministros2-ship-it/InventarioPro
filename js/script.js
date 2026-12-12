@@ -1429,6 +1429,7 @@ function renderizarMovimientos(datos) {
                         <th>Cantidad</th>
                         <th>Origen / Destino</th>
                         <th>Detalle</th>
+                        <th>Remito</th>
                     </tr>
                 </thead>
                 <tbody>${filas}</tbody>
@@ -1482,6 +1483,17 @@ function generarFilasMovimientos(datos) {
             cantTexto = String(m.cantidad);
         }
 
+        // Columna Remito: botón "Ver Remito" para salidas con remito
+        let remitoHtml = '<span class="sin-remito">—</span>';
+        if (m.tipo === 'Salida' && m.remito) {
+            const pdfUrl = m.pdfUrl || '';
+            if (pdfUrl && pdfUrl.startsWith('http')) {
+                remitoHtml = `<a href="${escapeHtml(pdfUrl)}" target="_blank" class="btn-ver-remito" rel="noopener noreferrer">📄 Ver Remito</a>`;
+            } else {
+                remitoHtml = `<span class="sin-remito">${escapeHtml(m.remito)}</span>`;
+            }
+        }
+
         filas += `
             <tr>
                 <td>${fecha}</td>
@@ -1490,6 +1502,7 @@ function generarFilasMovimientos(datos) {
                 <td style="font-weight:700;color:${cantColor};">${cantTexto}</td>
                 <td>${escapeHtml(origenDestino)}</td>
                 <td>${escapeHtml(nota)}${detalle !== '—' ? ' · ' + escapeHtml(detalle) : ''}</td>
+                <td>${remitoHtml}</td>
             </tr>
         `;
     });
@@ -3845,7 +3858,16 @@ function configurarBtnExportarExcel() {
 // ============================================================
 // 25. INICIALIZACIÓN
 // ============================================================
-document.addEventListener('DOMContentLoaded', async () => {
+// Función principal de inicialización de la app (se llama tras login exitoso)
+async function inicializarApp() {
+    // Marcar body como logueado para CSS
+    document.body.classList.add('usuario-logueado');
+
+    // Aplicar clase de rol para CSS (ocultar elementos solo-admin si es autoridad)
+    if (window.usuarioActual?.rol === 'autoridad') {
+        document.body.classList.add('usuario-autoridad');
+    }
+
     inicializarTema();
 
     configurarNavegacion();
@@ -3917,6 +3939,19 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     await cargarUltimasEntradas();
     await cargarUltimasSalidas();
+}
+
+// Entry point: verificar sesión primero, luego inicializar app
+document.addEventListener('DOMContentLoaded', async () => {
+    // Verificar autenticación (bloqueante: muestra modal login si no hay sesión)
+    if (window.Auth && typeof Auth.verificarSesion === 'function') {
+        await Auth.verificarSesion();
+    }
+    // Si hay usuario (login exitoso o sesión válida), inicializar app
+    if (window.usuarioActual) {
+        await inicializarApp();
+    }
+});
 
     const hash = window.location.hash.replace('#', '');
     if (hash === 'direcciones') cargarDirecciones();

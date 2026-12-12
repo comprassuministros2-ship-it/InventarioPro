@@ -5038,3 +5038,268 @@ body {
     color: var(--text-muted, #64748b);
     font-weight: 600;
 }
+
+/* =========================================
+   LOGIN MODAL (PWA - sessionStorage)
+   ========================================= */
+.modal-login-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.85);
+    backdrop-filter: blur(4px);
+    z-index: 20000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    animation: fadeIn 0.2s ease-out;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+.modal-login {
+    width: 100%;
+    max-width: 400px;
+    background: var(--bg-card);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-md), 0 0 0 1px var(--border);
+    overflow: hidden;
+    animation: slideUp 0.3s ease-out;
+    border: 1px solid var(--border);
+}
+
+@keyframes slideUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.modal-login-header {
+    text-align: center;
+    padding: 2rem 1.5rem 1rem;
+    background: linear-gradient(135deg, var(--accent) 0%, #1d4ed8 100%);
+    color: white;
+}
+
+.modal-login-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    font-size: 1.5rem;
+    font-weight: 800;
+    margin-bottom: 0.25rem;
+}
+
+.modal-login-brand svg {
+    width: 40px;
+    height: 40px;
+}
+
+.modal-login-subtitle {
+    font-size: 0.95rem;
+    opacity: 0.9;
+    margin: 0;
+    font-weight: 400;
+}
+
+.modal-login-form {
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.modal-login-form .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.modal-login-form label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    text-transform: uppercase;
+}
+
+.password-wrapper {
+    position: relative;
+}
+
+.password-wrapper input {
+    width: 100%;
+    padding-right: 3rem;
+}
+
+.btn-toggle-password {
+    position: absolute;
+    right: 0.75rem;
+    top: 50%;
+    transform: translateY(-50%);
+    background: transparent;
+    border: none;
+    padding: 0.25rem;
+    cursor: pointer;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-sm);
+    transition: color 0.15s, background 0.15s;
+}
+
+.btn-toggle-password:hover {
+    color: var(--accent);
+    background: var(--accent-soft);
+}
+
+.btn-toggle-password svg {
+    width: 20px;
+    height: 20px;
+    display: block;
+}
+
+.btn-toggle-password .icon-eye-off {
+    display: none;
+}
+
+.form-error {
+    font-size: 0.8rem;
+    color: #dc2626;
+    min-height: 1.2em;
+    margin: 0;
+}
+
+.form-error-global {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    border-radius: var(--radius-sm);
+    padding: 0.75rem 1rem;
+    color: #dc2626;
+    font-size: 0.85rem;
+    text-align: center;
+}
+
+.btn-login-submit {
+    width: 100%;
+    padding: 1rem;
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: var(--radius-md);
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.1s;
+    margin-top: 0.5rem;
+}
+
+.btn-login-submit:hover:not(:disabled) {
+    background: var(--accent-hover);
+}
+
+.btn-login-submit:active:not(:disabled) {
+    transform: scale(0.98);
+}
+
+.btn-login-submit:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.btn-login-submit .btn-loading {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.modal-login-footer {
+    padding: 1rem 1.5rem;
+    border-top: 1px solid var(--border);
+    text-align: center;
+}
+
+.modal-login-version {
+    font-size: 0.75rem;
+    color: var(--text-soft);
+    margin: 0;
+}
+
+/* Botón logout en brandbar */
+#btnLogout {
+    color: var(--text-muted);
+    transition: color 0.15s, background 0.15s;
+}
+
+#btnLogout:hover {
+    color: #dc2626;
+    background: #fef2f2;
+}
+
+/* Utilidades de rol para ocultar/mostrar elementos */
+.rol-admin { display: inherit; }
+.rol-autoridad { display: inherit; }
+
+/* Cuando es autoridad, ocultar elementos solo-admin */
+body.usuario-autoridad .solo-admin {
+    display: none !important;
+}
+
+/* Cuando no está logueado, ocultar todo menos login */
+body:not(.usuario-logueado) .requiere-auth {
+    display: none !important;
+}
+
+/* Estados de carga en login */
+.password-wrapper input[readonly] {
+    background: var(--bg-hover);
+    cursor: not-allowed;
+}
+
+/* =========================================
+   MOVIMIENTOS — Columna "Ver Remito"
+   ========================================= */
+.inventario-tabla th:last-child,
+.inventario-tabla td:last-child {
+    text-align: center;
+}
+
+.btn-ver-remito {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.4rem 0.75rem;
+    background: var(--accent-soft);
+    color: var(--accent);
+    border: 1px solid var(--accent-border);
+    border-radius: var(--radius-sm);
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: all 0.15s;
+    white-space: nowrap;
+}
+
+.btn-ver-remito:hover {
+    background: var(--accent);
+    color: white;
+    border-color: var(--accent);
+    transform: translateY(-1px);
+}
+
+.sin-remito {
+    color: var(--text-soft);
+    font-style: italic;
+    font-size: 0.85rem;
+}
+
+/* Responsive para columna Remito en móvil */
+@media (max-width: 768px) {
+    .inventario-tabla th:nth-child(6),
+    .inventario-tabla td:nth-child(6) {
+        display: none;
+    }
+}
