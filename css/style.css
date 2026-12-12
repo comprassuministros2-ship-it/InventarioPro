@@ -5303,3 +5303,52 @@ body:not(.usuario-logueado) .requiere-auth {
         display: none;
     }
 }
+
+/* =========================================
+   PWA INSTALL BUTTON — Botón instalar en escritorio
+   ========================================= */
+.btn-install-pwa {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem;
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: var(--radius-md);
+    font-weight: 600;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    box-shadow: var(--shadow-sm);
+}
+
+.btn-install-pwa:hover:not(:disabled) {
+    background: var(--accent-hover);
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-md);
+}
+
+.btn-install-pwa:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.btn-install-pwa svg {
+    width: 18px;
+    height: 18px;
+}
+
+@media (max-width: 768px) {
+    .btn-install-text {
+        display: none;
+    }
+    .btn-install-pwa {
+        padding: 0.5rem;
+    }
+}
+
+/* Ocultar botón si ya está en modo standalone (instalado) */
+.usuario-logueado .btn-install-pwa {
+    display: none;
+}

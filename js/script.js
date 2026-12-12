@@ -66,6 +66,87 @@ let modoCreacionArticulo = null;
 // Array global para almacenar instancias de Dropdown y limpiarlas al navegar
 let dropdownInstances = [];
 
+// ============================================================
+// PWA INSTALL BUTTON — Instalación en escritorio (Desktop)
+// ============================================================
+let deferredInstallPrompt = null;
+const isStandalone = window.matchMedia('(display-mode: standalone)').matches
+                  || window.navigator.standalone === true;
+
+// Listener para el evento de instalación (se dispara cuando la PWA es instalable)
+window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault(); // Evita el banner automático del navegador
+    deferredInstallPrompt = e;
+    mostrarBotonInstalarPWA();
+});
+
+// Detectar si ya se instaló la app
+window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    ocultarBotonInstalarPWA();
+    if (typeof mostrarToast === 'function') {
+        mostrarToast('✅ App instalada correctamente', 'exito');
+    }
+});
+
+function mostrarBotonInstalarPWA() {
+    // No mostrar si ya está en modo standalone (instalada) o si no hay prompt
+    if (isStandalone || deferredInstallPrompt === null) return;
+
+    const brandbarActions = document.querySelector('.brandbar-actions');
+    if (!brandbarActions || document.getElementById('btnInstallPWA')) return;
+
+    const btn = document.createElement('button');
+    btn.id = 'btnInstallPWA';
+    btn.className = 'icon-btn btn-install-pwa';
+    btn.title = 'Instalar en escritorio';
+    btn.innerHTML = `
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        <span class="btn-install-text">Instalar</span>
+    `;
+    btn.addEventListener('click', instalarPWA);
+
+    // Insertar antes del settings (enlace de configuración)
+    const settingsLink = brandbarActions.querySelector('a[aria-label="Configuración"]');
+    if (settingsLink) {
+        brandbarActions.insertBefore(btn, settingsLink);
+    } else {
+        brandbarActions.appendChild(btn);
+    }
+}
+
+function ocultarBotonInstalarPWA() {
+    const btn = document.getElementById('btnInstallPWA');
+    if (btn) btn.remove();
+}
+
+async function instalarPWA() {
+    if (!deferredInstallPrompt) return;
+
+    const btn = document.getElementById('btnInstallPWA');
+    if (btn) btn.disabled = true;
+
+    deferredInstallPrompt.prompt();
+    const { outcome } = await deferredInstallPrompt.userChoice;
+
+    if (outcome === 'accepted') {
+        console.log('Usuario aceptó la instalación PWA');
+    } else {
+        console.log('Usuario rechazó la instalación PWA');
+    }
+
+    deferredInstallPrompt = null;
+    ocultarBotonInstalarPWA();
+}
+
+// Exponer globalmente para debugging
+window.instalarPWA = instalarPWA;
+window.mostrarBotonInstalarPWA = mostrarBotonInstalarPWA;
+
 function escapeHtml(texto) {
     return String(texto ?? '').replace(/[&<>"']/g, caracter => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'

@@ -140,6 +140,10 @@ function doPost(e) {
         resultado = eliminarArticulo(body.id);
         break;
 
+      case "crearUsuariosSheet":
+        resultado = crearUsuariosSheet();
+        break;
+
       default:
         resultado = { exito: false, error: "Acción no reconocida: " + body.accion };
     }
@@ -185,6 +189,60 @@ function construirFecha(fecha) {
     ahoraARG.getMinutes(),
     ahoraARG.getSeconds()
   );
+}
+
+// ============================================================
+// CREAR HOJA USUARIOS CON USUARIOS DE PRUEBA
+// ============================================================
+
+function crearUsuariosSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+  // Verificar si ya existe
+  let hojaUsuarios = ss.getSheetByName("Usuarios");
+  if (hojaUsuarios) {
+    return { exito: true, mensaje: "Hoja Usuarios ya existe" };
+  }
+
+  // Crear la hoja
+  hojaUsuarios = ss.insertSheet("Usuarios");
+
+  // Encabezados
+  const headers = ["usuario", "password_hash", "rol", "activo", "ultimo_login", "nombre"];
+
+  // Usuarios de prueba (password: "admin123" para admin, "autoridad123" para autoridad)
+  // Hash HMAC-SHA256 con secret del script
+  const secret = PropertiesService.getScriptProperties().getProperty("HMAC_SECRET") || "inventariopro_secret_2024";
+
+  function hashPassword(password) {
+    const signature = Utilities.computeHmacSha256Signature(password, secret);
+    return Utilities.base64Encode(signature);
+  }
+
+  const usuarios = [
+    ["admin", hashPassword("admin123"), "admin", "SI", "", "Administrador Principal"],
+    ["autoridad", hashPassword("autoridad123"), "autoridad", "SI", "", "Autoridad de Prueba"],
+    ["operador", hashPassword("operador123"), "admin", "SI", "", "Operador de Prueba"]
+  ];
+
+  // Escribir encabezados y datos
+  hojaUsuarios.getRange(1, 1, 1, headers.length).setValues([headers]);
+  hojaUsuarios.getRange(2, 1, usuarios.length, headers.length).setValues(usuarios);
+
+  // Formato
+  hojaUsuarios.getRange(1, 1, 1, headers.length).setFontWeight("bold").setBackground("#4285f4").setFontColor("white");
+  hojaUsuarios.setFrozenRows(1);
+  hojaUsuarios.autoResizeColumns(1, headers.length);
+
+  return {
+    exito: true,
+    mensaje: "Hoja Usuarios creada con usuarios de prueba",
+    credenciales: {
+      admin: "admin / admin123",
+      autoridad: "autoridad / autoridad123",
+      operador: "operador / operador123"
+    }
+  };
 }
 
 function escaparHTML(txt) {
