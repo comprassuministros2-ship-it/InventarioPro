@@ -153,6 +153,85 @@ async function instalarPWA() {
 window.instalarPWA = instalarPWA;
 window.mostrarBotonInstalarPWA = mostrarBotonInstalarPWA;
 
+// ============================================================
+// PWA DEBUG — Verificar estado de instalabilidad
+// ============================================================
+function verificarEstadoPWA() {
+    const swRegistered = 'serviceWorker' in navigator && navigator.serviceWorker.controller !== null;
+    const hasManifest = !!document.querySelector('link[rel="manifest"]');
+    const isSecureContext = window.isSecureContext;
+    const isStandaloneMode = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    const hasBeforeInstallPrompt = 'onbeforeinstallprompt' in window || deferredInstallPrompt !== null;
+
+    const status = {
+        'Service Worker': swRegistered ? '✅ Activo' : '❌ No registrado',
+        'Manifest': hasManifest ? '✅ Presente' : '❌ Falta',
+        'HTTPS/Secure': isSecureContext ? '✅ Sí' : '❌ No (requerido para PWA)',
+        'Modo Standalone': isStandaloneMode ? '✅ Ya instalada' : '❌ En navegador',
+        'beforeinstallprompt': hasBeforeInstallPrompt ? '✅ Disponible' : '⏳ No disparado aún',
+        'deferredInstallPrompt': deferredInstallPrompt ? '✅ Capturado' : '❌ Null'
+    };
+
+    console.group('🔍 PWA Installability Check');
+    Object.entries(status).forEach(([key, val]) => console.log(`${key}: ${val}`));
+    console.groupEnd();
+
+    // Mostrar toast con resumen
+    const problemas = [];
+    if (!isSecureContext) problemas.push('No HTTPS');
+    if (!hasManifest) problemas.push('Sin manifest');
+    if (!swRegistered) problemas.push('SW no activo');
+    if (isStandaloneMode) problemas.push('Ya instalada (standalone)');
+
+    let msg = problemas.length
+        ? `⚠️ PWA: ${problemas.join(', ')}`
+        : '✅ PWA lista para instalar (esperando beforeinstallprompt)';
+
+    if (typeof mostrarToast === 'function') {
+        mostrarToast(msg, problemas.length ? 'error' : 'exito');
+    }
+
+    return status;
+}
+
+// Forzar mostrar botón de instalar (para testing)
+function forzarBotonInstalarPWA() {
+    if (isStandalone) {
+        console.log('Ya en modo standalone, no se muestra botón');
+        if (typeof mostrarToast === 'function') mostrarToast('Ya estás en la app instalada', 'info');
+        return;
+    }
+    // Simular que tenemos el prompt para mostrar el botón
+    deferredInstallPrompt = {
+        prompt: async () => {},
+        userChoice: Promise.resolve({ outcome: 'dismissed' })
+    };
+    mostrarBotonInstalarPWA();
+    if (typeof mostrarToast === 'function') mostrarToast('🔧 Botón de instalar forzado (modo test)', 'info');
+}
+
+// Exponer para debugging en consola
+window.verificarEstadoPWA = verificarEstadoPWA;
+window.forzarBotonInstalarPWA = forzarBotonInstalarPWA;
+
+// Verificar automáticamente tras cargar (después de 3s para dar tiempo al SW)
+setTimeout(verificarEstadoPWA, 3000);
+
+// Atajo de teclado: Ctrl+Shift+P para verificar estado PWA
+document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey && e.shiftKey && e.key === 'P') {
+        e.preventDefault();
+        verificarEstadoPWA();
+    }
+});
+
+// También verificar cuando la página esté completamente cargada
+if (document.readyState === 'complete') {
+    setTimeout(verificarEstadoPWA, 1000);
+} else {
+    window.addEventListener('load', () => setTimeout(verificarEstadoPWA, 1000));
+}
+
 function escapeHtml(texto) {
     return String(texto ?? '').replace(/[&<>"']/g, caracter => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
