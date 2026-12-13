@@ -5348,7 +5348,14 @@ body:not(.usuario-logueado) .requiere-auth {
     }
 }
 
-/* Ocultar botón si ya está en modo standalone (instalado) */
-.usuario-logueado .btn-install-pwa {
+/* Ocultar botón si ya está en modo standalone (app instalada) */
+@media (display-mode: standalone) {
+    .btn-install-pwa {
+        display: none;
+    }
+}
+
+/* Fallback para iOS Safari (navigator.standalone) */
+.standalone .btn-install-pwa {
     display: none;
 }

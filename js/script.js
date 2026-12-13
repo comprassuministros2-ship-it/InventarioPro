@@ -84,10 +84,16 @@ window.addEventListener('beforeinstallprompt', (e) => {
 window.addEventListener('appinstalled', () => {
     deferredInstallPrompt = null;
     ocultarBotonInstalarPWA();
+    document.body.classList.add('standalone'); // Para CSS fallback iOS Safari
     if (typeof mostrarToast === 'function') {
         mostrarToast('✅ App instalada correctamente', 'exito');
     }
 });
+
+// También detectar si ya está en modo standalone al cargar (p.ej. user abre desde icono)
+if (isStandalone) {
+    document.body.classList.add('standalone');
+}
 
 function mostrarBotonInstalarPWA() {
     // No mostrar si ya está en modo standalone (instalada) o si no hay prompt
