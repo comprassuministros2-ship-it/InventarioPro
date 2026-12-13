@@ -4214,7 +4214,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         }
     });
-});
 
 // ============================================================
 // 25. EDITAR ARTÍCULO Y SUBIR FOTO
