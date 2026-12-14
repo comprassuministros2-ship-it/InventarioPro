@@ -116,12 +116,12 @@ function mostrarBotonInstalarPWA() {
     `;
     btn.addEventListener('click', instalarPWA);
 
-    // Insertar DESPUÉS del botón de tema (modo oscuro/claro), antes de configuración
+    // Insertar DESPUÉS del botón de tema (modo oscuro/claro), ANTES de configuración (id="settingsLink")
     const themeToggle = brandbarActions.querySelector('#themeToggle');
-    const settingsLink = brandbarActions.querySelector('a[aria-label="Configuración"]');
+    const settingsLink = brandbarActions.querySelector('#settingsLink');
 
     if (themeToggle && themeToggle.nextSibling) {
-        // Insertar después del theme toggle
+        // Insertar después del theme toggle (antes del settingsLink)
         brandbarActions.insertBefore(btn, themeToggle.nextSibling);
     } else if (settingsLink) {
         // Fallback: antes de configuración

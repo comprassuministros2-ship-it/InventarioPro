@@ -46,7 +46,7 @@ function doPost(e) {
 
     switch (body.accion) {
       case "login":
-        resultado = login(body.usuario || "", body.password || "");
+        resultado = login(body.usuario || "", body.password || "", e.headers && e.headers["User-Agent"] || "");
         break;
 
       case "registrarEntrada":
@@ -271,7 +271,7 @@ function normalizarNombreDireccion(nombre) {
 
 // Secret para HMAC-SHA256 (guardado en Script Properties)
 function obtenerAuthSecret() {
-  return PropertiesService.getScriptProperties().getProperty("AUTH_SECRET") || "inventariopro-secret-change-me";
+  return PropertiesService.getScriptProperties().getProperty("AUTH_SECRET") || "inventariopro_secret_2024";
 }
 
 // Hash de contraseña con HMAC-SHA256
@@ -286,8 +286,303 @@ function verificarPassword(password, hash) {
   return hashPassword(password) === hash;
 }
 
+// ============================================================
+// 03b-1. ROBOT GUARDIÁN — Seguridad y Alertas de Login
+// ============================================================
+
+// Configuración de seguridad (con fallbacks)
+function obtenerConfigSeguridad() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const hoja = ss.getSheetByName("Configuracion");
+  if (!hoja) return getDefaultConfigSeguridad();
+
+  const datos = hoja.getDataRange().getValues();
+  const config = {};
+  for (let i = 0; i < datos.length; i++) {
+    const key = String(datos[i][0] || "").trim();
+    const val = String(datos[i][1] || "").trim();
+    if (key) config[key] = val;
+  }
+  return {
+    maxAttempts: parseInt(config.security_max_attempts || "5", 10),
+    windowMin: parseInt(config.security_window_min || "15", 10),
+    blockMin: parseInt(config.security_block_min || "30", 10),
+    alertEmail: config.security_alert_email || "comprassuministros2@gmail.com",
+    whitelistUsers: (config.security_whitelist_users || "").split(",").map(s => s.trim().toLowerCase()).filter(Boolean)
+  };
+}
+
+function getDefaultConfigSeguridad() {
+  return {
+    maxAttempts: 5,
+    windowMin: 15,
+    blockMin: 30,
+    alertEmail: "comprassuministros2@gmail.com",
+    whitelistUsers: []
+  };
+}
+
+// Hash simple del User-Agent para diferenciar navegadores sin guardar el string completo
+function obtenerUserAgentHash(userAgent) {
+  if (!userAgent) return "unknown";
+  // Usar primeros 8 chars de hash SHA-1 para identificar navegador único
+  const signature = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_1, userAgent);
+  return Utilities.base64Encode(signature).substring(0, 8);
+}
+
+// Verificar si el usuario/UA está bloqueado
+function verificarBloqueo(usuario, userAgentHash) {
+  const config = obtenerConfigSeguridad();
+  const usuarioNorm = String(usuario || "").trim().toLowerCase();
+
+  // Whitelist
+  if (config.whitelistUsers.includes(usuarioNorm)) {
+    return { bloqueado: false };
+  }
+
+  const cache = CacheService.getScriptCache();
+  const cacheKey = "blocked:" + usuarioNorm + ":" + userAgentHash;
+  const cached = cache.get(cacheKey);
+
+  if (cached) {
+    const data = JSON.parse(cached);
+    const ahora = Date.now();
+    if (data.hasta > ahora) {
+      const minutosRestantes = Math.ceil((data.hasta - ahora) / 60000);
+      return { bloqueado: true, hasta: data.hasta, minutosRestantes, motivo: data.motivo };
+    } else {
+      // Expirado, limpiar cache
+      cache.remove(cacheKey);
+    }
+  }
+
+  // Fallback a hoja Bloqueos_Activos (cacheado 1 min)
+  const sheetCacheKey = "bloqueos_activos_sheet";
+  let bloqueos = JSON.parse(cache.get(sheetCacheKey) || "[]");
+  const ahora = Date.now();
+
+  // Si cache viejo (>1 min), refrescar desde hoja
+  if (!cache.get(sheetCacheKey + "_ts") || (ahora - parseInt(cache.get(sheetCacheKey + "_ts"), 10)) > 60000) {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const hoja = ss.getSheetByName("Bloqueos_Activos");
+    if (hoja) {
+      const datos = hoja.getDataRange().getValues();
+      bloqueos = [];
+      for (let i = 1; i < datos.length; i++) {
+        const u = String(datos[i][0] || "").trim().toLowerCase();
+        const ua = String(datos[i][1] || "").trim();
+        const hasta = new Date(datos[i][2]).getTime();
+        const motivo = String(datos[i][3] || "").trim();
+        if (hasta > ahora) {
+          bloqueos.push({ usuario: u, userAgentHash: ua, hasta, motivo });
+        }
+      }
+      cache.put(sheetCacheKey, JSON.stringify(bloqueos), 600);
+      cache.put(sheetCacheKey + "_ts", String(ahora), 600);
+    }
+  }
+
+  const bloqueo = bloqueos.find(b => b.usuario === usuarioNorm && b.userAgentHash === userAgentHash);
+  if (bloqueo) {
+    const minutosRestantes = Math.ceil((bloqueo.hasta - ahora) / 60000);
+    // Poner en cache para próximas consultas rápidas
+    cache.put("blocked:" + usuarioNorm + ":" + userAgentHash, JSON.stringify(bloqueo), 1800);
+    return { bloqueado: true, hasta: bloqueo.hasta, minutosRestantes, motivo: bloqueo.motivo };
+  }
+
+  return { bloqueado: false };
+}
+
+// Registrar intento fallido en Cache + Sheets (async)
+function registrarIntentoFallido(usuario, userAgentHash, userAgent) {
+  const config = obtenerConfigSeguridad();
+  const usuarioNorm = String(usuario || "").trim().toLowerCase();
+  const cache = CacheService.getScriptCache();
+  const cacheKey = "failed_login:" + usuarioNorm + ":" + userAgentHash;
+  const ahora = Date.now();
+
+  let data = { count: 0, firstAttempt: ahora, lastAttempt: ahora };
+  const cached = cache.get(cacheKey);
+  if (cached) {
+    data = JSON.parse(cached);
+    // Si pasó la ventana, reiniciar
+    if (ahora - data.firstAttempt > config.windowMin * 60000) {
+      data = { count: 0, firstAttempt: ahora, lastAttempt: ahora };
+    }
+  }
+
+  data.count++;
+  data.lastAttempt = ahora;
+  cache.put(cacheKey, JSON.stringify(data), config.windowMin * 60); // TTL = ventana
+
+  // Log a Sheets (fire-and-forget)
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let hoja = ss.getSheetByName("Seguridad_Log");
+    if (!hoja) {
+      hoja = ss.insertSheet("Seguridad_Log");
+      hoja.appendRow(["timestamp", "usuario", "exito", "userAgent", "bloqueado"]);
+      hoja.getRange("A1:E1").setFontWeight("bold");
+    }
+    hoja.appendRow([
+      new Date(),
+      usuario,
+      "NO",
+      userAgent || "unknown",
+      data.count >= config.maxAttempts ? "SI" : "NO"
+    ]);
+  } catch (e) {
+    console.warn("No se pudo escribir Seguridad_Log: " + e.message);
+  }
+
+  return data.count;
+}
+
+// Activar bloqueo y enviar alerta
+function activarBloqueo(usuario, userAgentHash, userAgent) {
+  const config = obtenerConfigSeguridad();
+  const usuarioNorm = String(usuario || "").trim().toLowerCase();
+  const ahora = Date.now();
+  const hasta = ahora + config.blockMin * 60000;
+  const motivo = "5 intentos fallidos en " + config.windowMin + " min";
+
+  const bloqueoData = { hasta, motivo };
+  const cache = CacheService.getScriptCache();
+  cache.put("blocked:" + usuarioNorm + ":" + userAgentHash, JSON.stringify(bloqueoData), config.blockMin * 60);
+
+  // Guardar en hoja Bloqueos_Activos
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let hoja = ss.getSheetByName("Bloqueos_Activos");
+    if (!hoja) {
+      hoja = ss.insertSheet("Bloqueos_Activos");
+      hoja.appendRow(["usuario", "userAgentHash", "hasta", "motivo"]);
+      hoja.getRange("A1:D1").setFontWeight("bold");
+    }
+    hoja.appendRow([usuario, userAgentHash, new Date(hasta), motivo]);
+    // Invalidar cache de hoja
+    cache.remove("bloqueos_activos_sheet");
+    cache.remove("bloqueos_activos_sheet_ts");
+  } catch (e) {
+    console.warn("No se pudo escribir Bloqueos_Activos: " + e.message);
+  }
+
+  // Enviar email de alerta
+  alertarSeguridad({ usuario, userAgent, intentos: config.maxAttempts, hasta, config });
+
+  return { hasta, motivo };
+}
+
+// Limpiar contador de fallidos tras login exitoso
+function limpiarContadorFallidos(usuario, userAgentHash) {
+  const usuarioNorm = String(usuario || "").trim().toLowerCase();
+  const cacheKey = "failed_login:" + usuarioNorm + ":" + userAgentHash;
+  CacheService.getScriptCache().remove(cacheKey);
+}
+
+// Enviar email de alerta de seguridad
+function alertarSeguridad({ usuario, userAgent, intentos, hasta, config }) {
+  try {
+    const quota = MailApp.getRemainingDailyQuota();
+    if (quota < 10) {
+      console.warn("Quota de email baja (" + quota + "), no se envía alerta");
+      return;
+    }
+
+    // Rate limit: 1 email/hora por usuario
+    const cache = CacheService.getScriptCache();
+    const rateKey = "alert_sent:" + usuario.toLowerCase();
+    if (cache.get(rateKey)) return;
+    cache.put(rateKey, "1", 3600); // 1 hora
+
+    const fechaHasta = Utilities.formatDate(
+      new Date(hasta),
+      Session.getScriptTimeZone(),
+      "dd/MM/yyyy HH:mm"
+    );
+    const fechaAhora = Utilities.formatDate(
+      new Date(),
+      Session.getScriptTimeZone(),
+      "dd/MM/yyyy HH:mm"
+    );
+
+    const htmlBody = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #dc2626; border-radius: 8px;">
+        <h2 style="color: #dc2626; margin-top: 0;">🚨 Alerta de Seguridad - InventarioPro</h2>
+        <p>Se ha detectado un intento de acceso no autorizado y se ha activado un bloqueo temporal.</p>
+        <table style="width: 100%; border-collapse: collapse; margin: 20px 0;">
+          <tr><td style="padding: 8px; font-weight: bold; background: #fef2f2;">Usuario</td><td style="padding: 8px; background: #fef2f2;">${usuario}</td></tr>
+          <tr><td style="padding: 8px; font-weight: bold; background: #fef2f2;">Intentos fallidos</td><td style="padding: 8px; background: #fef2f2;">${intentos}</td></tr>
+          <tr><td style="padding: 8px; font-weight: bold; background: #fef2f2;">Ventana de tiempo</td><td style="padding: 8px; background: #fef2f2;">${config.windowMin} minutos</td></tr>
+          <tr><td style="padding: 8px; font-weight: bold; background: #fef2f2;">Bloqueo hasta</td><td style="padding: 8px; background: #fef2f2;">${fechaHasta}</td></tr>
+          <tr><td style="padding: 8px; font-weight: bold; background: #fef2f2;">User-Agent</td><td style="padding: 8px; background: #fef2f2; font-family: monospace; font-size: 12px;">${userAgent}</td></tr>
+          <tr><td style="padding: 8px; font-weight: bold; background: #fef2f2;">Detección</td><td style="padding: 8px; background: #fef2f2;">${fechaAhora}</td></tr>
+        </table>
+        <p style="color: #6b7280; font-size: 12px;">Este email fue enviado automáticamente por el Robot Guardián de InventarioPro.</p>
+      </div>
+    `;
+
+    MailApp.sendEmail({
+      to: config.alertEmail,
+      subject: `🚨 [InventarioPro] Bloqueo de seguridad - ${usuario}`,
+      htmlBody: htmlBody,
+      name: "InventarioPro Security"
+    });
+
+    console.log("✅ Alerta de seguridad enviada a " + config.alertEmail);
+  } catch (e) {
+    console.error("Error enviando alerta de seguridad: " + e.message);
+  }
+}
+
+// Limpiar bloqueos expirados (para trigger diario)
+function limpiarBloqueosExpirados() {
+  const ahora = Date.now();
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const hoja = ss.getSheetByName("Bloqueos_Activos");
+  if (!hoja) return { limpiados: 0 };
+
+  const datos = hoja.getDataRange().getValues();
+  if (datos.length <= 1) return { limpiados: 0 };
+
+  const filasValidas = [datos[0]]; // Header
+  let limpiados = 0;
+
+  for (let i = 1; i < datos.length; i++) {
+    const hasta = new Date(datos[i][2]).getTime();
+    if (hasta > ahora) {
+      filasValidas.push(datos[i]);
+    } else {
+      limpiados++;
+    }
+  }
+
+  if (limpiados > 0) {
+    hoja.clearContents();
+    hoja.getRange(1, 1, filasValidas.length, filasValidas[0].length).setValues(filasValidas);
+    // Invalidar cache
+    CacheService.getScriptCache().remove("bloqueos_activos_sheet");
+    CacheService.getScriptCache().remove("bloqueos_activos_sheet_ts");
+    console.log("🧹 Bloqueos expirados limpiados: " + limpiados);
+  }
+
+  return { limpiados };
+}
+
 // Login: busca en hoja Usuarios (cols: usuario, password_hash, rol, activo, ultimo_login)
-function login(usuario, password) {
+function login(usuario, password, userAgent) {
+  // --- ROBOT GUARDIÁN: Verificar bloqueo previo ---
+  const userAgentHash = obtenerUserAgentHash(userAgent);
+  const bloqueo = verificarBloqueo(usuario, userAgentHash);
+  if (bloqueo.bloqueado) {
+    return {
+      exito: false,
+      error: "Cuenta bloqueada temporalmente. Intente en " + bloqueo.minutosRestantes + " minutos.",
+      bloqueado: true,
+      minutosRestantes: bloqueo.minutosRestantes
+    };
+  }
+
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const hoja = ss.getSheetByName("Usuarios");
 
@@ -310,7 +605,35 @@ function login(usuario, password) {
       }
 
       if (!verificarPassword(password, hash)) {
+        // --- ROBOT GUARDIÁN: Registrar intento fallido ---
+        const intentos = registrarIntentoFallido(usuario, userAgentHash, userAgent);
+        const config = obtenerConfigSeguridad();
+
+        if (intentos >= config.maxAttempts) {
+          // Activar bloqueo y enviar alerta
+          activarBloqueo(usuario, userAgentHash, userAgent);
+          return {
+            exito: false,
+            error: "Demasiados intentos fallidos. Cuenta bloqueada por " + config.blockMin + " minutos.",
+            bloqueado: true,
+            minutosRestantes: config.blockMin
+          };
+        }
+
         return { exito: false, error: "Credenciales inválidas" };
+      }
+
+      // --- ROBOT GUARDIÁN: Login exitoso - limpiar contador y log éxito ---
+      limpiarContadorFallidos(usuario, userAgentHash);
+
+      // Log éxito a Seguridad_Log
+      try {
+        let hojaLog = ss.getSheetByName("Seguridad_Log");
+        if (hojaLog) {
+          hojaLog.appendRow([new Date(), usuario, "SI", userAgent || "unknown", "NO"]);
+        }
+      } catch (e) {
+        console.warn("No se pudo escribir Seguridad_Log (éxito): " + e.message);
       }
 
       // Login exitoso: actualizar ultimo_login
@@ -2268,28 +2591,14 @@ function generarRemitoEntregaPDF(pedido, items, nroRemito, nombreDireccion) {
         'Total de unidades: ' + totalUnidades.toLocaleString('es-AR') +
       '</div>' +
 
-      // FIRMAS
-      '<div style="margin-top: 60px; display: table; width: 100%;">' +
-        '<div style="display: table-row;">' +
-          '<div style="display: table-cell; width: 50%; padding-right: 40px; vertical-align: bottom;">' +
-            '<div style="height: 60px;"></div>' +
-            '<div style="border-top: 1px solid #000000; padding-top: 8px; font-size: 11px;">' +
-              '<strong>ENTREGA</strong><br>' +
-              'Nombre: ________________________________________<br>' +
-              'DNI: ________________________________________<br>' +
-              'Fecha: ____________________  Hora: _______________<br>' +
-              'Firma: ________________________________________' +
-            '</div>' +
-          '</div>' +
-          '<div style="display: table-cell; width: 50%; padding-left: 40px; vertical-align: bottom;">' +
-            '<div style="height: 60px;"></div>' +
-            '<div style="border-top: 1px solid #000000; padding-top: 8px; font-size: 11px;">' +
-              '<strong>RECIBE</strong><br>' +
-              'Nombre: ________________________________________<br>' +
-              'DNI: ________________________________________<br>' +
-              'Fecha: ____________________  Hora: _______________<br>' +
-              'Firma: ________________________________________' +
-            '</div>' +
+      // FIRMA SIMPLIFICADA - Solo "Recibí conforme" + firma con fecha/hora
+      '<div style="margin-top: 60px; text-align: center;">' +
+        '<div style="font-size: 14px; font-weight: bold; margin-bottom: 40px;">Recibí conforme</div>' +
+        '<div style="display: inline-block; text-align: left; min-width: 300px;">' +
+          '<div style="border-top: 1px solid #000000; padding-top: 8px; font-size: 12px;">' +
+            '<strong>Firma:</strong><br>' +
+            '<span style="display: inline-block; min-width: 250px; border-bottom: 1px solid #000000; margin-bottom: 8px;"></span><br>' +
+            '<strong>Fecha y hora:</strong> ' + fechaCorta +
           '</div>' +
         '</div>' +
       '</div>' +
@@ -2371,8 +2680,24 @@ function crearHojaConfiguracion() {
     hoja.getRange("A3").setValue("Firma_Cargo");
     hoja.getRange("B3").setValue("Dirección de Compras, Contrataciones y Suministros");
 
-    hoja.getRange("A1:A3").setFontWeight("bold");
-    hoja.setColumnWidth(1, 150);
+    // --- ROBOT GUARDIÁN: Configuración de Seguridad ---
+    hoja.getRange("A4").setValue("security_max_attempts");
+    hoja.getRange("B4").setValue("5");
+
+    hoja.getRange("A5").setValue("security_window_min");
+    hoja.getRange("B5").setValue("15");
+
+    hoja.getRange("A6").setValue("security_block_min");
+    hoja.getRange("B6").setValue("30");
+
+    hoja.getRange("A7").setValue("security_alert_email");
+    hoja.getRange("B7").setValue("comprassuministros2@gmail.com");
+
+    hoja.getRange("A8").setValue("security_whitelist_users");
+    hoja.getRange("B8").setValue("");
+
+    hoja.getRange("A1:A8").setFontWeight("bold");
+    hoja.setColumnWidth(1, 200);
     hoja.setColumnWidth(2, 600);
     hoja.getRange("B1").setWrap(true);
   }
