@@ -153,6 +153,11 @@ function doPost(e) {
         resultado = generarRemitoEntrega(body.id, deviceId, deviceType);
         break;
 
+      // ===== NUEVO: Obtener PDF de remito existente =====
+      case "obtenerPdfRemito":
+        resultado = obtenerPdfRemito(body.id);
+        break;
+
       case "crearArticulo":
         resultado = crearArticulo(body.datos || body, deviceId, deviceType);
         break;
@@ -2477,6 +2482,39 @@ function generarRemitoEntrega(idPedido, deviceId, deviceType) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// ------------------------------------------------------------
+// NUEVO: Obtener PDF de remito existente
+// ------------------------------------------------------------
+function obtenerPdfRemito(idPedido) {
+  if (!idPedido) {
+    return { exito: false, error: "Falta ID de pedido" };
+  }
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const hojaPed = ss.getSheetByName("Pedidos");
+
+  if (!hojaPed) {
+    return { exito: false, error: "Hoja Pedidos no encontrada" };
+  }
+
+  const datosPed = hojaPed.getDataRange().getValues();
+
+  for (let i = 1; i < datosPed.length; i++) {
+    if (String(datosPed[i][0]).trim() === String(idPedido).trim()) {
+      // Columna H (índice 7) guarda pdfUrl o nroRemito
+      const pdfUrl = String(datosPed[i][7] || "").trim();
+
+      if (pdfUrl && pdfUrl.startsWith("http")) {
+        return { exito: true, pdfUrl: pdfUrl };
+      }
+
+      return { exito: false, error: "PDF no disponible para este pedido" };
+    }
+  }
+
+  return { exito: false, error: "Pedido no encontrado" };
 }
 
 function obtenerProximoNroRemito() {

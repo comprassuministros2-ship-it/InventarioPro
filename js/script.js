@@ -67,6 +67,240 @@ let modoCreacionArticulo = null;
 let dropdownInstances = [];
 
 // ============================================================
+// UTILIDADES REMITO — Botones unificados y apertura de PDF
+// ============================================================
+/**
+ * Crea un botón unificado para acceder al PDF de remito.
+ * @param {string|number} pedidoId - ID del pedido
+ * @param {Object} opciones - Opciones de configuración
+ * @param {string} opciones.estado - Estado del pedido ('Pendiente', 'Confirmado', 'Entregado', etc.)
+ * @param {string} opciones.pdfUrl - URL del PDF si ya existe
+ * @param {boolean} opciones.disabled - Si el botón debe estar deshabilitado
+ * @param {string} opciones.tooltip - Texto de tooltip cuando está disabled
+ * @param {string} opciones.variante - 'primario' | 'secundario' | 'icono'
+ * @param {string} opciones.texto - Texto personalizado (opcional)
+ * @param {string} opciones.ariaLabel - Etiqueta de accesibilidad
+ * @returns {HTMLButtonElement}
+ */
+function crearBotonRemito(pedidoId, opciones = {}) {
+    const {
+        estado = '',
+        pdfUrl = '',
+        disabled = false,
+        tooltip = '',
+        variante = 'primario',
+        texto = '',
+        ariaLabel = 'Ver remito de entrega'
+    } = opciones;
+
+    const esPendiente = estado === 'Pendiente';
+    const tienePdf = pdfUrl && pdfUrl.startsWith('http');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.pedidoId = pedidoId;
+    btn.dataset.pdfUrl = pdfUrl;
+
+    // Clases base
+    const clasesBase = ['btn-remito'];
+    if (variante === 'secundario') clasesBase.push('btn-remito-secundario');
+    if (esPendiente) clasesBase.push('pendiente');
+    if (tienePdf && !esPendiente) clasesBase.push('generado');
+    btn.className = clasesBase.join(' ');
+
+    // Estado disabled
+    if (disabled || esPendiente) {
+        btn.disabled = true;
+    }
+
+    // Tooltip / título
+    if (tooltip) {
+        btn.title = tooltip;
+    } else if (esPendiente) {
+        btn.title = 'Generar remito al confirmar/entregar el pedido';
+    } else if (!tienePdf) {
+        btn.title = 'Remito no disponible';
+    }
+
+    // Accesibilidad
+    btn.setAttribute('aria-label', ariaLabel);
+    if (btn.disabled) btn.setAttribute('aria-disabled', 'true');
+
+    // Contenido del botón
+    const iconoSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>`;
+
+    const textoBoton = texto || (variante === 'icono' ? '' : 'Ver Remito');
+    const spanTexto = textoBoton ? `<span class="btn-text">${textoBoton}</span>` : '';
+
+    btn.innerHTML = `${iconoSvg}${spanTexto}`;
+
+    // Handler de click
+    btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        abrirRemitoPDF(pedidoId, pdfUrl, btn);
+    });
+
+    return btn;
+}
+
+/**
+ * Abre el PDF del remito en una nueva pestaña.
+ * Si no hay pdfUrl, intenta obtenerla del backend (para compatibilidad).
+ * @param {string|number} pedidoId - ID del pedido
+ * @param {string} pdfUrl - URL conocida del PDF (opcional)
+ * @param {HTMLButtonElement} btn - Botón que disparó la acción (para loading state)
+ */
+async function abrirRemitoPDF(pedidoId, pdfUrl = '', btn = null) {
+    // Si ya tenemos la URL, abrir directamente
+    if (pdfUrl && pdfUrl.startsWith('http')) {
+        window.open(pdfUrl, '_blank', 'noopener,noreferrer');
+        return;
+    }
+
+    // Mostrar loading en el botón si se proporciona
+    if (btn) {
+        btn.disabled = true;
+        const originalHtml = btn.innerHTML;
+        btn.innerHTML = `<span class="spinner" aria-hidden="true"></span><span class="btn-text">Cargando...</span>`;
+        btn.setAttribute('aria-busy', 'true');
+
+        try {
+            // Intentar obtener el PDF desde el backend
+            const r = await apiService.post({ accion: 'obtenerPdfRemito', id: pedidoId });
+            if (r && r.pdfUrl && r.pdfUrl.startsWith('http')) {
+                window.open(r.pdfUrl, '_blank', 'noopener,noreferrer');
+            } else {
+                mostrarToast('PDF no disponible', 'error');
+            }
+        } catch (e) {
+            mostrarToast('Error al obtener PDF: ' + e.message, 'error');
+        } finally {
+            btn.innerHTML = originalHtml;
+            btn.disabled = false;
+            btn.removeAttribute('aria-busy');
+        }
+    } else {
+        // Fallback sin botón (para compatibilidad)
+        try {
+            const r = await apiService.post({ accion: 'obtenerPdfRemito', id: pedidoId });
+            if (r && r.pdfUrl && r.pdfUrl.startsWith('http')) {
+                window.open(r.pdfUrl, '_blank', 'noopener,noreferrer');
+            } else {
+                mostrarToast('PDF no disponible', 'error');
+            }
+        } catch (e) {
+            mostrarToast('Error al obtener PDF: ' + e.message, 'error');
+        }
+    }
+}
+
+/**
+ * Muestra modal post-entrega con botones "Ver Remito" y "Continuar"
+ * @param {Object} resultado - Respuesta del backend con nroRemito y pdfUrl
+ * @param {Object} pedido - Objeto pedido original
+ */
+function mostrarModalPostEntrega(resultado, pedido) {
+    const { nroRemito, pdfUrl } = resultado;
+
+    // Crear overlay modal
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay modal-post-entrega';
+    overlay.style.cssText = `
+        position: fixed;
+        inset: 0;
+        background: rgba(0,0,0,0.6);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 10000;
+        padding: 1rem;
+        animation: fadeIn 0.2s ease;
+    `;
+
+    const modal = document.createElement('div');
+    modal.className = 'modal-post-entrega-contenido';
+    modal.style.cssText = `
+        background: var(--bg-card);
+        border-radius: var(--radius-lg);
+        padding: 2rem;
+        max-width: 420px;
+        width: 100%;
+        text-align: center;
+        box-shadow: var(--shadow-xl);
+        animation: slideUp 0.3s ease;
+    `;
+
+    const iconoExito = `<svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="var(--success)" stroke-width="1.5" style="margin-bottom: 1rem;"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+
+    modal.innerHTML = `
+        ${iconoExito}
+        <h3 style="margin: 0 0 0.5rem; font-size: 1.25rem; color: var(--text);">¡Entrega registrada!</h3>
+        <p style="margin: 0 0 1.5rem; color: var(--text-muted);">Remito <strong>#${nroRemito}</strong> generado con firmas.</p>
+        <div style="display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap;">
+            <button id="btnVerRemitoPost" class="btn-remito" style="flex: 1; min-width: 160px;">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                <span class="btn-text">Ver Remito</span>
+            </button>
+            <button id="btnContinuarPost" class="btn-remito-secundario" style="flex: 1; min-width: 160px;">
+                <span class="btn-text">Continuar</span>
+            </button>
+        </div>
+    `;
+
+    overlay.appendChild(modal);
+    document.body.appendChild(overlay);
+    document.body.style.overflow = 'hidden';
+
+    // Handlers
+    const btnVerRemito = modal.querySelector('#btnVerRemitoPost');
+    const btnContinuar = modal.querySelector('#btnContinuarPost');
+
+    const cerrar = () => {
+        overlay.remove();
+        document.body.style.overflow = '';
+    };
+
+    btnVerRemito.addEventListener('click', () => {
+        if (pdfUrl && pdfUrl.startsWith('http')) {
+            window.open(pdfUrl, '_blank', 'noopener,noreferrer');
+        } else {
+            abrirRemitoPDF(pedido.id, pdfUrl, btnVerRemito);
+        }
+    });
+
+    btnContinuar.addEventListener('click', cerrar);
+    overlay.addEventListener('click', (e) => {
+        if (e.target === overlay) cerrar();
+    });
+
+    // Focus management
+    btnVerRemito.focus();
+}
+
+// Estilos de animación para el modal post-entrega (inyectados una vez)
+if (!document.getElementById('modal-post-entrega-styles')) {
+    const style = document.createElement('style');
+    style.id = 'modal-post-entrega-styles';
+    style.textContent = `
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        @media (max-width: 768px) {
+            .modal-post-entrega-contenido {
+                padding: 1.5rem !important;
+                margin: 1rem !important;
+            }
+            .modal-post-entrega-contenido > div:last-child {
+                flex-direction: column !important;
+            }
+            .modal-post-entrega-contenido button {
+                width: 100% !important;
+            }
+        }
+    `;
+    document.head.appendChild(style);
+}
+
+// ============================================================
 // PWA INSTALL BUTTON — Instalación en escritorio (Desktop)
 // ============================================================
 let deferredInstallPrompt = null;
@@ -1617,6 +1851,26 @@ function renderizarMovimientos(datos) {
     if (btnVerMas) {
         btnVerMas.addEventListener('click', verMasMovimientos);
     }
+
+    // Event delegation para botones "Ver Remito" en la tabla
+    const tabla = contenedor.querySelector('.inventario-tabla');
+    if (tabla) {
+        tabla.addEventListener('click', (e) => {
+            const btn = e.target.closest('.btn-ver-remito');
+            if (btn && !btn.disabled) {
+                const pdfUrl = btn.dataset.pdfUrl;
+                const pedidoId = btn.dataset.pedidoId;
+                const remito = btn.dataset.remito;
+                if (pdfUrl && pdfUrl.startsWith('http')) {
+                    window.open(pdfUrl, '_blank', 'noopener,noreferrer');
+                } else if (pedidoId) {
+                    abrirRemitoPDF(pedidoId, pdfUrl, btn);
+                } else if (remito) {
+                    mostrarToast(`Remito: ${remito} (PDF no disponible)`, 'error');
+                }
+            }
+        });
+    }
 }
 
 function generarFilasMovimientos(datos) {
@@ -1659,11 +1913,22 @@ function generarFilasMovimientos(datos) {
         let remitoHtml = '<span class="sin-remito">—</span>';
         if (m.tipo === 'Salida' && m.remito) {
             const pdfUrl = m.pdfUrl || '';
-            if (pdfUrl && pdfUrl.startsWith('http')) {
-                remitoHtml = `<a href="${escapeHtml(pdfUrl)}" target="_blank" class="btn-ver-remito" rel="noopener noreferrer">📄 Ver Remito</a>`;
-            } else {
-                remitoHtml = `<span class="sin-remito">${escapeHtml(m.remito)}</span>`;
-            }
+            const tienePdf = pdfUrl && pdfUrl.startsWith('http');
+            const remitoLabel = tienePdf ? 'Ver Remito' : `Remito: ${escapeHtml(m.remito)}`;
+            const ariaLabel = tienePdf ? 'Ver remito de entrega' : `Remito ${escapeHtml(m.remito)} (PDF no disponible)`;
+
+            remitoHtml = `
+                <button type="button" class="btn-ver-remito${tienePdf ? '' : ' sin-remito'}"
+                        data-pedido-id="${escapeHtml(m.idPedido || '')}"
+                        data-pdf-url="${escapeHtml(pdfUrl)}"
+                        data-remito="${escapeHtml(m.remito)}"
+                        aria-label="${ariaLabel}"
+                        ${!tienePdf ? 'disabled' : ''}
+                        title="${tienePdf ? 'Ver remito en nueva pestaña' : 'PDF no disponible'}">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:16px;height:16px;margin-right:0.35rem;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                    <span class="btn-text">${remitoLabel}</span>
+                </button>
+            `;
         }
 
         filas += `
@@ -2648,11 +2913,8 @@ async function manejarAccionPedido(accion, pedido) {
                 mostrarCartel('⚠️', 'ENTREGA REGISTRADA', `Stock descontado · Falló el PDF (${r.nroRemito})`, 'pedido-cancel');
                 mostrarToast('Stock descontado, pero falló el remito: ' + detalleError, 'error');
             } else {
-                mostrarCartel('📦', 'ENTREGA REGISTRADA', `Remito ${r.nroRemito} generado con firmas`, 'pedido-ok');
-                // Abrir PDF automáticamente
-                if (r.pdfUrl && r.pdfUrl.startsWith('http')) {
-                    setTimeout(() => window.open(r.pdfUrl, '_blank'), 500);
-                }
+                // Mostrar modal post-entrega con botones "Ver Remito" y "Continuar"
+                mostrarModalPostEntrega(r, pedido);
             }
 
             cerrarModalDetallePedido();
@@ -2727,16 +2989,26 @@ function renderizarContenidoModalDetallePedido(pedido, contenedor) {
                 </div>
             </div>
 
-            <div class="detalle-pedido-acciones">
+            <div class="detalle-pedido-acciones" id="detallePedidosAcciones">
                 ${esPendiente ? `
                     <button class="btn-detalle editar" data-accion="editar">➕ Seguir agregando al carrito</button>
                     <button class="btn-detalle cancelar" data-accion="cancelar">🗑️ Cancelar</button>
                     <button class="btn-detalle primario" data-accion="confirmar">✅ Confirmar pedido</button>
+                    <button type="button" class="btn-remito pendiente" disabled title="Generar remito al confirmar/entregar el pedido" aria-label="Ver remito (no disponible hasta confirmar/entregar)">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                        <span class="btn-text">Ver Remito</span>
+                    </button>
                 ` : (pedido.estado === 'Confirmado' ? `
                     <button class="btn-detalle primario" data-accion="entregar">📦 Generar remito / Entregar</button>
-                    <button class="btn-detalle" data-accion="pdf">📄 Descargar PDF</button>
+                    <button type="button" class="btn-remito generado" data-pedido-id="${escapeHtml(pedido.id)}" data-pdf-url="${escapeHtml(pedido.pdfRemito || '')}" aria-label="Ver remito de entrega" title="Ver remito en nueva pestaña">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                        <span class="btn-text">Ver Remito</span>
+                    </button>
                 ` : `
-                    <button class="btn-detalle primario" data-accion="pdf">📄 Descargar PDF</button>
+                    <button type="button" class="btn-remito generado" data-pedido-id="${escapeHtml(pedido.id)}" data-pdf-url="${escapeHtml(pedido.pdfRemito || '')}" aria-label="Ver remito de entrega" title="Ver remito en nueva pestaña">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                        <span class="btn-text">Ver Remito</span>
+                    </button>
                 `)}
             </div>
         </div>
@@ -2749,7 +3021,21 @@ function renderizarContenidoModalDetallePedido(pedido, contenedor) {
         </div>
     `;
 
+    // Event listeners para botones de acción tradicionales (editar, cancelar, confirmar, entregar)
     contenedor.querySelectorAll('[data-accion]').forEach(btn => btn.addEventListener('click', () => manejarAccionPedido(btn.dataset.accion, pedido)));
+
+    // Event listeners para botones de remito unificados
+    contenedor.querySelectorAll('.btn-remito').forEach(btn => {
+        if (!btn.disabled) {
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const pedidoId = btn.dataset.pedidoId;
+                const pdfUrl = btn.dataset.pdfUrl;
+                abrirRemitoPDF(pedidoId, pdfUrl, btn);
+            });
+        }
+    });
 }
 
 function abrirModalDetallePedido(pedido) {
@@ -3504,9 +3790,24 @@ function renderizarHojaSeguimiento() {
                     const items = (p.items || []).map(item => `${escapeHtml(item.articuloNombre || 'Artículo')} (${Number(item.cantidad) || 0} ud.)`).join(', ') || 'Sin artículos';
                     const unidades = Number(p.totalUnidades) || (p.items || []).reduce((suma, item) => suma + (Number(item.cantidad) || 0), 0);
                     const estadoClase = normalizarTexto(p.estado || '').replace(/\s+/g, '-');
-                    const acciones = p.estado === 'Pendiente'
-                        ? `<button type="button" class="pedidos-acciones-icono" data-pedido-accion="ver" data-pedido-id="${escapeHtml(p.id)}" aria-label="Ver detalle">👁️</button><button type="button" class="pedidos-acciones-icono" data-pedido-accion="confirmar" data-pedido-id="${escapeHtml(p.id)}" aria-label="Confirmar pedido">✅</button>`
-                        : `<button type="button" class="pedidos-acciones-icono" data-pedido-accion="ver" data-pedido-id="${escapeHtml(p.id)}" aria-label="Ver detalle">👁️</button><button type="button" class="pedidos-acciones-icono" data-pedido-accion="pdf" data-pedido-id="${escapeHtml(p.id)}" aria-label="Abrir remito PDF">🖨️</button>`;
+                    const esPendiente = p.estado === 'Pendiente';
+                    const tienePdf = p.pdfRemito && p.pdfRemito.startsWith('http');
+                    const pdfUrl = p.pdfRemito || '';
+
+                    // Acciones: siempre ojo (ver) + PDF (siempre visible, disabled si Pendiente)
+                    const btnVer = `<button type="button" class="pedidos-acciones-icono" data-pedido-accion="ver" data-pedido-id="${escapeHtml(p.id)}" aria-label="Ver detalle" title="Ver detalle">👁️</button>`;
+                    const btnPdf = esPendiente
+                        ? `<button type="button" class="pedidos-acciones-icono btn-remito pendiente" disabled data-pedido-id="${escapeHtml(p.id)}" data-pdf-url="${escapeHtml(pdfUrl)}" aria-label="Ver remito (no disponible hasta confirmar/entregar)" title="Generar remito al confirmar/entregar el pedido">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:18px;height:18px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                        </button>`
+                        : `<button type="button" class="pedidos-acciones-icono btn-remito${tienePdf ? ' generado' : ''}" data-pedido-accion="pdf" data-pedido-id="${escapeHtml(p.id)}" data-pdf-url="${escapeHtml(pdfUrl)}" aria-label="Ver remito de entrega" title="${tienePdf ? 'Ver remito en nueva pestaña' : 'Remito no disponible'}">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:18px;height:18px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                        </button>`;
+                    const btnConfirmar = esPendiente
+                        ? `<button type="button" class="pedidos-acciones-icono" data-pedido-accion="confirmar" data-pedido-id="${escapeHtml(p.id)}" aria-label="Confirmar pedido" title="Confirmar pedido">✅</button>`
+                        : '';
+
+                    const acciones = `${btnVer}${btnConfirmar}${btnPdf}`;
                     return `<tr data-pedido-id="${escapeHtml(p.id)}"><td><span class="pedidos-fecha-hora">${escapeHtml(hora)}</span></td><td><strong class="pedidos-direccion">${escapeHtml(p.direccion || 'Sin dirección')}</strong><span class="pedidos-codigo">${escapeHtml(p.nota || `#${p.id}`)}</span></td><td>${escapeHtml(p.director || '—')}</td><td><span class="pedidos-items-resumen">${items}</span></td><td><strong class="pedidos-unidades">${unidades}</strong><span class="pedidos-unidades-label">ud.</span></td><td><span class="badge-estado ${estadoClase}">${escapeHtml(p.estado || 'Sin estado')}</span></td><td><div class="pedidos-acciones">${acciones}</div></td></tr>`;
                 }).join('')}</tbody>
             </table>
@@ -3537,7 +3838,13 @@ function renderizarHojaSeguimiento() {
         if (!pedido) return;
         if (btn.dataset.pedidoAccion === 'ver') {
             abrirModalDetallePedido(pedido);
-        } else manejarAccionPedido(btn.dataset.pedidoAccion, pedido);
+        } else if (btn.dataset.pedidoAccion === 'pdf' && btn.classList.contains('btn-remito')) {
+            // Nuevo botón PDF unificado
+            const pdfUrl = btn.dataset.pdfUrl;
+            abrirRemitoPDF(pedido.id, pdfUrl, btn);
+        } else {
+            manejarAccionPedido(btn.dataset.pedidoAccion, pedido);
+        }
     }));
 }
 
