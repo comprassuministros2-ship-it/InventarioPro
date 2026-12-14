@@ -42,6 +42,10 @@ function doPost(e) {
     }
 
     const body = JSON.parse(e.postData.contents);
+    // Extraer metadata del dispositivo (deviceId, deviceType, timestamp)
+    const meta = body.meta || {};
+    const deviceId = meta.deviceId || "";
+    const deviceType = meta.deviceType || "legacy"; // legacy para backfill datos históricos
     let resultado;
 
     switch (body.accion) {
@@ -50,15 +54,36 @@ function doPost(e) {
         break;
 
       case "registrarEntrada":
-        resultado = registrarEntrada(body.id, body.cantidad, body.proveedor || body.destino || "", body.ordenCompra || body.factura || "", body.tipoCompra || "", body.observacion || "", body.fecha || "", body.incompleto === true);
+        resultado = registrarEntrada(
+          body.id, body.cantidad,
+          body.proveedor || body.destino || "",
+          body.ordenCompra || body.factura || "",
+          body.tipoCompra || "",
+          body.observacion || "",
+          body.fecha || "",
+          body.incompleto === true,
+          deviceId, deviceType
+        );
         break;
 
       case "registrarSalida":
-        resultado = registrarSalida(body.id, body.cantidad, body.destino || body.proveedor || "", body.factura || body.ordenCompra || "", body.observacion || "", body.fecha || "");
+        resultado = registrarSalida(
+          body.id, body.cantidad,
+          body.destino || body.proveedor || "",
+          body.factura || body.ordenCompra || "",
+          body.observacion || "",
+          body.fecha || "",
+          deviceId, deviceType
+        );
         break;
 
       case "registrarRelevamiento":
-        resultado = registrarRelevamiento(body.id, body.stockReal, body.observacion || "", body.fecha || "");
+        resultado = registrarRelevamiento(
+          body.id, body.stockReal,
+          body.observacion || "",
+          body.fecha || "",
+          deviceId, deviceType
+        );
         break;
 
       case "listarMovimientos":
@@ -101,7 +126,7 @@ function doPost(e) {
           referencia: body.referencia,
           items: body.items,
           carpetaRemitos: body.carpetaRemitos
-        });
+        }, deviceId, deviceType);
         break;
 
       case "editarPedido":
@@ -112,32 +137,32 @@ function doPost(e) {
           referencia: body.referencia,
           items: body.items,
           carpetaRemitos: body.carpetaRemitos
-        });
+        }, deviceId, deviceType);
         break;
 
       case "cancelarPedido":
-        resultado = cancelarPedido(body.id);
+        resultado = cancelarPedido(body.id, deviceId, deviceType);
         break;
 
       case "confirmarPedido":
-        resultado = confirmarPedido(body.id);
+        resultado = confirmarPedido(body.id, deviceId, deviceType);
         break;
 
       // ===== NUEVO: Entregar pedido (descuenta stock + PDF con firmas) =====
       case "generarRemitoEntrega":
-        resultado = generarRemitoEntrega(body.id);
+        resultado = generarRemitoEntrega(body.id, deviceId, deviceType);
         break;
 
       case "crearArticulo":
-        resultado = crearArticulo(body.datos || body);
+        resultado = crearArticulo(body.datos || body, deviceId, deviceType);
         break;
 
       case "editarArticulo":
-        resultado = editarArticulo(body.datos);
+        resultado = editarArticulo(body.datos, deviceId, deviceType);
         break;
 
       case "eliminarArticulo":
-        resultado = eliminarArticulo(body.id);
+        resultado = eliminarArticulo(body.id, deviceId, deviceType);
         break;
 
       case "crearUsuariosSheet":
@@ -693,9 +718,36 @@ function obtenerOCrearCarpetaRemitos(nombreDireccion) {
 // 04. ARTÍCULOS
 // ============================================================
 
+// Claves de cache versionado (reemplaza TTL pasivo por invalidación atómica)
+const CACHE_VERSION_KEY = "articulos_version";     // número entero incremental
+const CACHE_DATA_PREFIX = "articulos_data_v";      // prefijo + versión
+
+/**
+ * Obtiene la versión actual del cache (entero). Inicializa en 0 si no existe.
+ */
+function obtenerVersionCacheArticulos() {
+  const cache = CacheService.getScriptCache();
+  const v = cache.get(CACHE_VERSION_KEY);
+  return v ? parseInt(v, 10) : 0;
+}
+
+/**
+ * Invalida el cache de artículos incrementando la versión atómicamente.
+ * La versión antigua queda huérfana y expira sola (TTL largo 30 días).
+ * Esto garantiza invalidación instantánea cross-device sin ventana de 5 min sucia.
+ */
+function invalidarCacheArticulos() {
+  const cache = CacheService.getScriptCache();
+  const nuevaVersion = obtenerVersionCacheArticulos() + 1;
+  // TTL 30 días (2592000 seg) - la data vieja expira sola
+  cache.put(CACHE_VERSION_KEY, String(nuevaVersion), 2592000);
+  return nuevaVersion;
+}
+
 function obtenerArticulos() {
   const cache = CacheService.getScriptCache();
-  const cacheKey = "articulos_v1";
+  const version = obtenerVersionCacheArticulos();
+  const cacheKey = CACHE_DATA_PREFIX + version;
   const cached = cache.get(cacheKey);
 
   if (cached) return JSON.parse(cached);
@@ -743,7 +795,8 @@ function obtenerArticulos() {
     });
   }
 
-  cache.put(cacheKey, JSON.stringify(resultado), 300);
+  // Guardar con TTL largo (30 días) - la invalidación se hace bumping version
+  cache.put(cacheKey, JSON.stringify(resultado), 2592000);
   return resultado;
 }
 
@@ -751,7 +804,7 @@ function obtenerArticulos() {
 // CREAR ARTÍCULO - CON LOCKSERVICE + PATRIMONIO/TALLE
 // ------------------------------------------------------------
 
-function crearArticulo(datos) {
+function crearArticulo(datos, deviceId, deviceType) {
   const lock = LockService.getScriptLock();
 
   try {
@@ -823,6 +876,7 @@ function crearArticulo(datos) {
       const hojaMov = ss.getSheetByName("Movimientos");
 
       if (hojaMov) {
+        const origen = deviceType || "legacy";
         hojaMov.appendRow([
           construirFecha(entrada.fecha || ""),
           String(nuevoID),
@@ -832,12 +886,13 @@ function crearArticulo(datos) {
           String(entrada.proveedor || "").trim(),
           String(entrada.factura || "").trim(),
           "",
-          String(entrada.observacionEntrada || "").trim()
+          String(entrada.observacionEntrada || "").trim(),
+          origen  // Columna J: Origen_Dispositivo
         ]);
       }
     }
 
-    CacheService.getScriptCache().remove("articulos_v1");
+    invalidarCacheArticulos();
 
     return {
       exito: true,
@@ -857,7 +912,7 @@ function crearArticulo(datos) {
 // EDITAR ARTÍCULO - CON LOCKSERVICE + CAMPOS CONDICIONALES
 // ------------------------------------------------------------
 
-function editarArticulo(datos) {
+function editarArticulo(datos, deviceId, deviceType) {
   const lock = LockService.getScriptLock();
 
   try {
@@ -981,7 +1036,7 @@ function editarArticulo(datos) {
       hoja.getRange(filaArt, 14).setValue(String(datos.talle || "").trim());
     }
 
-    CacheService.getScriptCache().remove("articulos_v1");
+    invalidarCacheArticulos();
 
     return { exito: true, mensaje: "Artículo actualizado" };
 
@@ -996,7 +1051,7 @@ function editarArticulo(datos) {
 // ELIMINAR ARTÍCULO - CON LOCKSERVICE
 // ------------------------------------------------------------
 
-function eliminarArticulo(id) {
+function eliminarArticulo(id, deviceId, deviceType) {
   const lock = LockService.getScriptLock();
 
   try {
@@ -1031,7 +1086,7 @@ function eliminarArticulo(id) {
     }
 
     hojaArt.deleteRow(fila);
-    CacheService.getScriptCache().remove("articulos_v1");
+    invalidarCacheArticulos();
 
     return {
       exito: true,
@@ -1051,7 +1106,7 @@ function eliminarArticulo(id) {
 // 05. MOVIMIENTOS DE STOCK
 // ============================================================
 
-function registrarEntrada(id, cantidad, proveedor, ordenCompra, tipoCompra, observacion, fecha, incompleto) {
+function registrarEntrada(id, cantidad, proveedor, ordenCompra, tipoCompra, observacion, fecha, incompleto, deviceId, deviceType) {
   const lock = LockService.getScriptLock();
 
   try {
@@ -1098,6 +1153,9 @@ function registrarEntrada(id, cantidad, proveedor, ordenCompra, tipoCompra, obse
       return { exito: false, error: "No se encontró Movimientos" };
     }
 
+    // Origen_Dispositivo: pc, pda, web, legacy (backfill)
+    const origen = deviceType || "legacy";
+
     hojaMov.appendRow([
       construirFecha(fecha),
       String(id),
@@ -1107,7 +1165,8 @@ function registrarEntrada(id, cantidad, proveedor, ordenCompra, tipoCompra, obse
       proveedor || "",
       ordenCompra || "",
       tipoCompra || "",
-      observacion || ""
+      observacion || "",
+      origen  // Columna J: Origen_Dispositivo
     ]);
 
     if (incompleto === true) {
@@ -1120,7 +1179,7 @@ function registrarEntrada(id, cantidad, proveedor, ordenCompra, tipoCompra, obse
       }
     }
 
-    CacheService.getScriptCache().remove("articulos_v1");
+    invalidarCacheArticulos();
 
     return {
       exito: true,
@@ -1135,7 +1194,7 @@ function registrarEntrada(id, cantidad, proveedor, ordenCompra, tipoCompra, obse
   }
 }
 
-function registrarSalida(id, cantidad, destino, factura, observacion, fecha) {
+function registrarSalida(id, cantidad, destino, factura, observacion, fecha, deviceId, deviceType) {
   const lock = LockService.getScriptLock();
 
   try {
@@ -1193,6 +1252,8 @@ function registrarSalida(id, cantidad, destino, factura, observacion, fecha) {
       return { exito: false, error: "No se encontró Movimientos" };
     }
 
+    const origen = deviceType || "legacy";
+
     hojaMov.appendRow([
       construirFecha(fecha),
       String(id),
@@ -1202,10 +1263,11 @@ function registrarSalida(id, cantidad, destino, factura, observacion, fecha) {
       destino || "",
       factura || "",
       "",
-      observacion || ""
+      observacion || "",
+      origen  // Columna J: Origen_Dispositivo
     ]);
 
-    CacheService.getScriptCache().remove("articulos_v1");
+    invalidarCacheArticulos();
 
     return {
       exito: true,
@@ -1220,7 +1282,7 @@ function registrarSalida(id, cantidad, destino, factura, observacion, fecha) {
   }
 }
 
-function registrarRelevamiento(id, stockReal, observacion, fecha) {
+function registrarRelevamiento(id, stockReal, observacion, fecha, deviceId, deviceType) {
   const lock = LockService.getScriptLock();
 
   try {
@@ -1300,6 +1362,8 @@ function registrarRelevamiento(id, stockReal, observacion, fecha) {
       return { exito: false, error: "No se encontró Movimientos" };
     }
 
+    const origen = deviceType || "legacy";
+
     hojaMov.appendRow([
       construirFecha(fecha),
       String(id),
@@ -1309,10 +1373,11 @@ function registrarRelevamiento(id, stockReal, observacion, fecha) {
       "Sistema: " + stockSistema + " → Real: " + stockRealNum,
       "",
       "",
-      obsTrim
+      obsTrim,
+      origen  // Columna J: Origen_Dispositivo
     ]);
 
-    CacheService.getScriptCache().remove("articulos_v1");
+    invalidarCacheArticulos();
 
     return {
       exito: true,
@@ -1832,7 +1897,7 @@ function listarPedidos() {
 // CREAR PEDIDO - CON LOCKSERVICE + DIRECTOR OBLIGATORIO + APRENDIZAJE
 // ------------------------------------------------------------
 
-function crearPedido(datos) {
+function crearPedido(datos, deviceId, deviceType) {
   const lock = LockService.getScriptLock();
 
   try {
@@ -1884,6 +1949,8 @@ function crearPedido(datos) {
       }
     }
 
+    const origen = deviceType || "legacy";
+
     hojaPed.appendRow([
       idPedido,
       datos.nota || "",
@@ -1893,7 +1960,8 @@ function crearPedido(datos) {
       "Pendiente",
       fechaActual,
       "",                 // Columna H (índice 7): PDF_Remito (vacío al crear)
-      carpetaRemitos      // Columna I (índice 8): Carpeta_Remitos
+      carpetaRemitos,     // Columna I (índice 8): Carpeta_Remitos
+      origen              // Columna J (índice 9): Origen_Dispositivo
     ]);
 
     datos.items.forEach(function(item) {
@@ -1948,7 +2016,7 @@ function crearPedido(datos) {
   }
 }
 
-function editarPedido(idPedido, datos) {
+function editarPedido(idPedido, datos, deviceId, deviceType) {
   const lock = LockService.getScriptLock();
 
   try {
@@ -2009,6 +2077,10 @@ function editarPedido(idPedido, datos) {
     hojaPed.getRange(filaPed, 9).setValue(datos.carpetaRemitos);  // Columna I
   }
 
+  // Actualizar Origen_Dispositivo (Columna J)
+  const origen = deviceType || "legacy";
+  hojaPed.getRange(filaPed, 10).setValue(origen);
+
   if (Array.isArray(datos.items)) {
     const datosDet = hojaDet.getDataRange().getValues();
 
@@ -2041,7 +2113,7 @@ function editarPedido(idPedido, datos) {
   }
 }
 
-function cancelarPedido(idPedido) {
+function cancelarPedido(idPedido, deviceId, deviceType) {
   const lock = LockService.getScriptLock();
 
   try {
@@ -2105,7 +2177,7 @@ function cancelarPedido(idPedido) {
 // CONFIRMAR PEDIDO - SOLO GUARDA LISTA (valida stock, NO descuenta, NO PDF)
 // ------------------------------------------------------------
 
-function confirmarPedido(idPedido) {
+function confirmarPedido(idPedido, deviceId, deviceType) {
   const lock = LockService.getScriptLock();
 
   try {
@@ -2222,6 +2294,9 @@ function confirmarPedido(idPedido) {
     // ✅ SOLO CAMBIA ESTADO A "Confirmado" — NO descuenta stock, NO genera PDF
     hojaPed.getRange(filaPed, 6).setValue("Confirmado");
     // Columna H (PDF_Remito) queda vacía hasta la entrega real
+    // Opcional: registrar origen en columna J si se quiere trackear confirmaciones
+    const origen = deviceType || "legacy";
+    hojaPed.getRange(filaPed, 10).setValue(origen);
 
     return {
       exito: true,
@@ -2241,7 +2316,7 @@ function confirmarPedido(idPedido) {
 // NUEVO: GENERAR REMITO ENTREGA - Descuenta stock + PDF con firmas
 // ------------------------------------------------------------
 
-function generarRemitoEntrega(idPedido) {
+function generarRemitoEntrega(idPedido, deviceId, deviceType) {
   const lock = LockService.getScriptLock();
 
   try {
@@ -2351,6 +2426,7 @@ function generarRemitoEntrega(idPedido) {
 
     const nroRemito = obtenerProximoNroRemito();
     const ahoraARG = new Date(Date.now() - (3 * 60 * 60 * 1000));
+    const origen = deviceType || "legacy";
 
     // ✅ DESCONTA STOCK REAL + REGISTRA MOVIMIENTOS
     items.forEach(function(it) {
@@ -2367,11 +2443,12 @@ function generarRemitoEntrega(idPedido) {
         pedido.direccion,
         nroRemito,
         "",
-        "Entrega Pedido #" + pedido.id
+        "Entrega Pedido #" + pedido.id,
+        origen  // Columna J: Origen_Dispositivo
       ]);
     });
 
-    CacheService.getScriptCache().remove("articulos_v1");
+    invalidarCacheArticulos();
 
     // ✅ GENERA PDF CON FIRMAS (usa carpeta por Dirección - crear si no existe)
     let pdfUrl = "";
@@ -2382,9 +2459,10 @@ function generarRemitoEntrega(idPedido) {
       pdfUrl = "ERROR_PDF: " + err.message;
     }
 
-    // ✅ CAMBIA ESTADO A "Entregado" + GUARDA PDF
+    // ✅ CAMBIA ESTADO A "Entregado" + GUARDA PDF + ORIGEN
     hojaPed.getRange(filaPed, 6).setValue("Entregado");
     hojaPed.getRange(filaPed, 8).setValue(pdfUrl || nroRemito);
+    hojaPed.getRange(filaPed, 10).setValue(origen);
 
     return {
       exito: true,

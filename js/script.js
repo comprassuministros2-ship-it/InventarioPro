@@ -4028,6 +4028,106 @@ function configurarBtnExportarExcel() {
 }
 
 // ============================================================
+// SYNC MANAGER — Refresco automático y sincronización cross-device
+// ============================================================
+class SyncManager {
+    static #refrescos = new Map(); // pagina -> { fn, intervalo, timerId }
+    static #ultimoRefresco = 0;
+    static readonly DEBOUNCE_MS = 500;
+
+    /**
+     * Registra una función de refresco para una página.
+     * @param {string} pagina - Identificador de la página (ej: 'inventario', 'pedidos', 'dashboard')
+     * @param {Function} fnRefresco - Función async que refresca los datos de esa página
+     * @param {number|null} intervaloMs - Intervalo en ms para polling periódico (null = sin polling)
+     */
+    static registrarRefresco(pagina, fnRefresco, intervaloMs = null) {
+        // Limpiar timer anterior si existe
+        if (this.#refrescos.has(pagina)) {
+            const prev = this.#refrescos.get(pagina);
+            if (prev.timerId) clearInterval(prev.timerId);
+        }
+
+        let timerId = null;
+        if (intervaloMs && intervaloMs > 0) {
+            timerId = setInterval(() => {
+                if (!document.hidden) fnRefresco();
+            }, intervaloMs);
+        }
+
+        this.#refrescos.set(pagina, { fn: fnRefresco, intervalo: intervaloMs, timerId });
+    }
+
+    /**
+     * Ejecuta el refresco de la página actual (según hash actual).
+     */
+    static refrescarPaginaActual() {
+        const ahora = Date.now();
+        if (ahora - this.#ultimoRefresco < this.DEBOUNCE_MS) return;
+        this.#ultimoRefresco = ahora;
+
+        const hash = window.location.hash.replace('#', '') || 'inventario';
+        const pagina = this.#mapearPagina(hash);
+        const entry = this.#refrescos.get(pagina);
+        if (entry?.fn) {
+            entry.fn().catch(err => console.warn('[SyncManager] Error refrescando', pagina, err));
+        }
+    }
+
+    static #mapearPagina(hash) {
+        // Mapear hashes a páginas registradas
+        const mapa = {
+            'inventario': 'inventario',
+            'entradas': 'inventario',
+            'salidas': 'inventario',
+            'movimientos': 'inventario',
+            'relevamiento': 'inventario',
+            'calle3': 'inventario',
+            'pedidos': 'pedidos',
+            'dashboard': 'dashboard',
+            'reportes': 'dashboard',
+            'direcciones': 'direcciones',
+            'configuracion': 'configuracion'
+        };
+        return mapa[hash] || 'inventario';
+    }
+
+    /**
+     * Inicializa listeners globales: visibilitychange, focus, online.
+     */
+    static inicializar() {
+        // Refrescar al volver a la pestaña (visibilitychange)
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) this.refrescarPaginaActual();
+        });
+
+        // Refrescar al ganar foco (ventana)
+        window.addEventListener('focus', () => {
+            // Debounce extra por si focus y visibilitychange disparan juntos
+            setTimeout(() => this.refrescarPaginaActual(), this.DEBOUNCE_MS);
+        });
+
+        // Sincronizar cola offline al recuperar conexión (Fase 2 preparará la cola)
+        window.addEventListener('online', () => {
+            this.refrescarPaginaActual();
+            // TODO Fase 2: SyncManager.procesarColaOffline()
+        });
+
+        console.log('[SyncManager] Inicializado - listeners: visibilitychange, focus, online');
+    }
+
+    /**
+     * Limpia todos los timers (útil para testing o logout).
+     */
+    static destruir() {
+        for (const entry of this.#refrescos.values()) {
+            if (entry.timerId) clearInterval(entry.timerId);
+        }
+        this.#refrescos.clear();
+    }
+}
+
+// ============================================================
 // 25. INICIALIZACIÓN
 // ============================================================
 // Función principal de inicialización de la app (se llama tras login exitoso)
@@ -4103,6 +4203,31 @@ async function inicializarApp() {
     if (f3) f3.textContent = new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
 
     await cargarArticulos();
+
+    // ============================================================
+    // SYNC MANAGER — Registro de refrescos por página
+    // ============================================================
+    SyncManager.inicializar();
+
+    // Inventario (incluye entradas, salidas, relevamiento, calle3, movimientos)
+    SyncManager.registrarRefresco('inventario', async () => {
+        await cargarArticulos();
+    });
+
+    // Pedidos - polling cada 30s en Hoja de Seguimiento
+    SyncManager.registrarRefresco('pedidos', async () => {
+        await cargarListaPedidos();
+    }, 30000);
+
+    // Dashboard - polling cada 60s
+    SyncManager.registrarRefresco('dashboard', async () => {
+        await cargarDashboard();
+    }, 60000);
+
+    // Direcciones
+    SyncManager.registrarRefresco('direcciones', async () => {
+        await cargarDireccionesOficiales();
+    });
 
     // Inicializar filtros de reportes (requiere articulos y direccionesOficiales cargados)
     inicializarFiltrosReportes();

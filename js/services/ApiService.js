@@ -4,7 +4,7 @@
  * ------------------------------------------------------------
  * Este archivo se encarga de TODAS las llamadas HTTP que hace
  * la app hacia Google Apps Script (Web App).
- * 
+ *
  * Métodos disponibles:
  *   - get()              → trae datos (ej: artículos)
  *   - post(payload)      → envía acciones al backend
@@ -30,6 +30,43 @@ class ApiService {
 
         // Guardar el tiempo máximo de espera (por defecto 15 segundos)
         this.timeout = CONFIG.API.TIMEOUT_MS || 15000;
+    }
+
+    /**
+     * ------------------------------------------------------------
+     * OBTENER METADATOS DEL DISPOSITIVO
+     * ------------------------------------------------------------
+     * Genera/lee deviceId y deviceType desde localStorage.
+     * Se usa para auditoría y trazabilidad en el backend.
+     */
+    static obtenerMetaDispositivo() {
+        // deviceId: UUID persistente en localStorage
+        let deviceId = localStorage.getItem('inventario-device-id');
+        if (!deviceId) {
+            deviceId = crypto.randomUUID();
+            localStorage.setItem('inventario-device-id', deviceId);
+        }
+
+        // deviceType: pc / pda / web (detectado por userAgent + heurísticas)
+        let deviceType = localStorage.getItem('inventario-device-type');
+        if (!deviceType) {
+            const ua = navigator.userAgent.toLowerCase();
+            // Zebra TC15 / Android con lector de código de barras
+            if (ua.includes('zebra') || ua.includes('tc15') || (ua.includes('android') && ua.includes('mobile'))) {
+                deviceType = 'pda';
+            } else if (ua.includes('android') || ua.includes('iphone') || ua.includes('ipad')) {
+                deviceType = 'web'; // móvil navegador
+            } else {
+                deviceType = 'pc';
+            }
+            localStorage.setItem('inventario-device-type', deviceType);
+        }
+
+        return {
+            deviceId,
+            deviceType,
+            timestamp: new Date().toISOString()
+        };
     }
 
     /**
@@ -161,17 +198,27 @@ class ApiService {
      * ------------------------------------------------------------
      * Atajo para hacer un POST. Se usa desde otros servicios
      * (ej: articulosService.registrarEntrada(...)).
-     * 
+     *
+     * Agrega automáticamente meta del dispositivo (deviceId, deviceType, timestamp)
+     * para auditoría y trazabilidad cross-device.
+     *
      * Ejemplo de payload:
      *   {
      *     accion: "registrarEntrada",
      *     id: 5,
      *     cantidad: 10,
      *     ...
+     *     meta: { deviceId: "...", deviceType: "pda", timestamp: "..." }
      *   }
      */
     async post(payload) {
-        return await this.ejecutarPost(payload);
+        // Enriquecer payload con metadata del dispositivo
+        const meta = ApiService.obtenerMetaDispositivo();
+        const payloadConMeta = {
+            ...payload,
+            meta
+        };
+        return await this.ejecutarPost(payloadConMeta);
     }
 }
 

@@ -96,27 +96,15 @@ async function cacheFirstThenNetwork(request) {
   }
 }
 
-// Network-first strategy (para API calls)
+// Network-first strategy (para API calls) - SIN cache para evitar datos stale
+// El backend usa cache versionado (invalidación atómica), así que siempre queremos datos frescos
 async function networkFirstThenCache(request) {
-  const cache = await caches.open(CACHE_NAME);
-
   try {
     const networkResponse = await fetch(request);
-    if (networkResponse.ok) {
-      // Solo cachear GET requests exitosos
-      if (request.method === 'GET') {
-        cache.put(request, networkResponse.clone());
-      }
-    }
+    // NO cachear respuestas de API - el backend maneja versionado
     return networkResponse;
   } catch (error) {
-    // Si falla la red, intentar servir desde cache
-    const cachedResponse = await cache.match(request);
-    if (cachedResponse) {
-      return cachedResponse;
-    }
-
-    // Fallback offline para API
+    // Fallback offline para API - NO intentar servir desde cache
     return new Response(
       JSON.stringify({
         exito: false,
