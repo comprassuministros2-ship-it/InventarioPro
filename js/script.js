@@ -2996,15 +2996,22 @@ function renderizarContenidoModalDetallePedido(pedido, contenedor) {
                     </button>
                 ` : (pedido.estado === 'Confirmado' ? `
                     <button class="btn-detalle primario" data-accion="entregar">📦 Generar remito / Entregar</button>
-                    <button type="button" class="btn-remito generado" data-pedido-id="${escapeHtml(pedido.id)}" data-pdf-url="${escapeHtml(pedido.pdfRemito || '')}" aria-label="Ver remito de entrega" title="Ver remito en nueva pestaña">
+                    <button type="button" class="btn-remito pendiente" disabled title="Generar remito primero" aria-label="Ver remito (generar remito primero)">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
                         <span class="btn-text">Ver Remito</span>
                     </button>
                 ` : `
-                    <button type="button" class="btn-remito generado" data-pedido-id="${escapeHtml(pedido.id)}" data-pdf-url="${escapeHtml(pedido.pdfRemito || '')}" aria-label="Ver remito de entrega" title="Ver remito en nueva pestaña">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-                        <span class="btn-text">Ver Remito</span>
-                    </button>
+                    ${(pedido.pdfRemito && pedido.pdfRemito.startsWith('http')) ? `
+                        <button type="button" class="btn-remito generado" data-pedido-id="${escapeHtml(pedido.id)}" data-pdf-url="${escapeHtml(pedido.pdfRemito)}" aria-label="Ver remito de entrega" title="Ver remito en nueva pestaña">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                            <span class="btn-text">Ver Remito</span>
+                        </button>
+                    ` : `
+                        <button type="button" class="btn-remito sin-remito" disabled title="Remito no disponible" aria-label="Remito no disponible">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                            <span class="btn-text">Ver Remito</span>
+                        </button>
+                    `}
                 `)}
             </div>
         </div>
@@ -3061,23 +3068,6 @@ function renderizarCarrito() {
     const resumenEl = document.querySelector('.carrito-resumen .carrito-total-label');
     if (!contenedor) return;
 
-    // Paso 2: Auto-eliminar items con stock = 0
-    const itemsValidos = [];
-    const itemsEliminados = [];
-    for (const it of carritoPedido) {
-        const art = articulos.find(a => String(a.id) === String(it.id));
-        const stock = art ? obtenerStock(art) : 0;
-        if (stock > 0) {
-            itemsValidos.push(it);
-        } else {
-            itemsEliminados.push(it.nombre);
-        }
-    }
-    if (itemsEliminados.length > 0) {
-        carritoPedido = itemsValidos;
-        mostrarToast(`Se quitaron del carrito (stock 0): ${itemsEliminados.join(', ')}`, 'error');
-    }
-
     if (carritoPedido.length === 0) {
         contenedor.innerHTML = '<p class="placeholder">El carrito está vacío. Buscá un artículo arriba para agregarlo.</p>';
         if (resumenEl) resumenEl.textContent = '0 artículos en el pedido';
@@ -3097,7 +3087,9 @@ function renderizarCarrito() {
         }
 
         const cantidad = Number(it.cantidad_unidades) || 1;
-        const maxVal = Math.max(1, stock); // Paso 1: max ≥ 1
+        const maxVal = stock > 0 ? stock : 1; // Si stock 0, max=1 para permitir edición manual
+        const stockColor = stock > 0 ? '#16a34a' : '#dc2626'; // Verde si hay stock, rojo si 0
+        const stockLabel = stock > 0 ? `Stock: ${stock.toLocaleString('es-AR')}` : 'Stock: 0 ⚠️';
 
         return `
             <div class="carrito-item-simple" style="display: flex; align-items: center; gap: 12px; padding: 10px; background: var(--bg-card); border-radius: 8px; margin-bottom: 8px;">
@@ -3106,7 +3098,7 @@ function renderizarCarrito() {
                     <div class="carrito-item-nombre" style="font-weight: 600; margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(it.nombre)}</div>
                     <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
                         <span class="carrito-badge-unidades" style="background: var(--accent-soft); color: var(--accent); padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 600;">Unidades</span>
-                        <span class="carrito-stock-badge" style="color: #16a34a; font-weight: 700; font-size: 0.85rem;">Stock: ${stock.toLocaleString('es-AR')}</span>
+                        <span class="carrito-stock-badge" style="color: ${stockColor}; font-weight: 700; font-size: 0.85rem;">${stockLabel}</span>
                     </div>
                 </div>
                 <div style="display: flex; align-items: center; gap: 8px;">
@@ -3318,7 +3310,7 @@ async function manejarSubmitPedido(e) {
             // Seleccionar el pedido recién creado en la lista
             if (nuevoPedidoId) {
                 pedidoSeleccionado = String(nuevoPedidoId);
-                renderizarListaPedidos(); // Marca la tarjeta como activa
+                renderizarHojaSeguimiento(); // Renderiza la hoja de seguimiento con el nuevo pedido
                 renderizarDetallePedido(); // Muestra el detalle con botones Confirmar/PDF
             }
         }
@@ -3471,6 +3463,13 @@ function initCarritoBottomSheet() {
 }
 
 function agregarAlCarrito(item, cantidad = 1) {
+    const art = articulos.find(a => String(a.id) === String(item.id));
+    const stock = art ? obtenerStock(art) : 0;
+
+    if (stock === 0) {
+        mostrarToast('⚠️ Stock 0: no hay unidades disponibles', 'advertencia');
+    }
+
     const existente = carritoPedido.find(x => String(x.id) === String(item.id));
 
     if (existente) {
@@ -3787,20 +3786,19 @@ function renderizarHojaSeguimiento() {
                     const unidades = Number(p.totalUnidades) || (p.items || []).reduce((suma, item) => suma + (Number(item.cantidad) || 0), 0);
                     const estadoClase = normalizarTexto(p.estado || '').replace(/\s+/g, '-');
                     const esPendiente = p.estado === 'Pendiente';
+                    const esEntregado = p.estado === 'Entregado';
                     const tienePdf = p.pdfRemito && p.pdfRemito.startsWith('http');
                     const pdfUrl = p.pdfRemito || '';
 
-                    // Acciones: siempre ojo (ver) + PDF (siempre visible, disabled si Pendiente)
+                    // Acciones: ojo (ver) + confirmar (solo Pendiente) + PDF (solo Entregado con PDF)
                     const btnVer = `<button type="button" class="pedidos-acciones-icono" data-pedido-accion="ver" data-pedido-id="${escapeHtml(p.id)}" aria-label="Ver detalle" title="Ver detalle">👁️</button>`;
-                    const btnPdf = esPendiente
-                        ? `<button type="button" class="pedidos-acciones-icono btn-remito pendiente" disabled data-pedido-id="${escapeHtml(p.id)}" data-pdf-url="${escapeHtml(pdfUrl)}" aria-label="Ver remito (no disponible hasta confirmar/entregar)" title="Generar remito al confirmar/entregar el pedido">
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:18px;height:18px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-                        </button>`
-                        : `<button type="button" class="pedidos-acciones-icono btn-remito${tienePdf ? ' generado' : ''}" data-pedido-accion="pdf" data-pedido-id="${escapeHtml(p.id)}" data-pdf-url="${escapeHtml(pdfUrl)}" aria-label="Ver remito de entrega" title="${tienePdf ? 'Ver remito en nueva pestaña' : 'Remito no disponible'}">
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:18px;height:18px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-                        </button>`;
                     const btnConfirmar = esPendiente
                         ? `<button type="button" class="pedidos-acciones-icono" data-pedido-accion="confirmar" data-pedido-id="${escapeHtml(p.id)}" aria-label="Confirmar pedido" title="Confirmar pedido">✅</button>`
+                        : '';
+                    const btnPdf = esEntregado && tienePdf
+                        ? `<button type="button" class="pedidos-acciones-icono btn-remito generado" data-pedido-accion="pdf" data-pedido-id="${escapeHtml(p.id)}" data-pdf-url="${escapeHtml(pdfUrl)}" aria-label="Ver remito de entrega" title="Ver remito en nueva pestaña">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:18px;height:18px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                        </button>`
                         : '';
 
                     const acciones = `${btnVer}${btnConfirmar}${btnPdf}`;
