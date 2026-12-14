@@ -4340,7 +4340,7 @@ function configurarBtnExportarExcel() {
 class SyncManager {
     static #refrescos = new Map(); // pagina -> { fn, intervalo, timerId }
     static #ultimoRefresco = 0;
-    static readonly DEBOUNCE_MS = 500;
+    static get DEBOUNCE_MS() { return 500; }
 
     /**
      * Registra una función de refresco para una página.
