@@ -361,13 +361,8 @@ const Auth = (function() {
             logout();
         });
 
-        // Insertar antes del settings (último hijo)
-        const settingsLink = brandbarActions.querySelector('a[aria-label="Configuración"]');
-        if (settingsLink) {
-            brandbarActions.insertBefore(logoutBtn, settingsLink);
-        } else {
-            brandbarActions.appendChild(logoutBtn);
-        }
+        // Insertar al final (era antes de settingsLink, que ya no existe)
+        brandbarActions.appendChild(logoutBtn);
     }
 
     // ---------- VERIFICACIÓN INICIAL ----------
