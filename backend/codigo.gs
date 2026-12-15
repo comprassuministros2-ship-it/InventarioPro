@@ -158,6 +158,10 @@ function doPost(e) {
         resultado = obtenerPdfRemito(body.id);
         break;
 
+      case "regenerarRemitoConfirmado":
+        resultado = regenerarRemitoConfirmado(body.id);
+        break;
+
       case "crearArticulo":
         resultado = crearArticulo(body.datos || body, deviceId, deviceType);
         break;
