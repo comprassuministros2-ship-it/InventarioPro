@@ -2179,7 +2179,7 @@ function cancelarPedido(idPedido, deviceId, deviceType) {
 }
 
 // ------------------------------------------------------------
-// CONFIRMAR PEDIDO - SOLO GUARDA LISTA (valida stock, NO descuenta, NO PDF)
+// CONFIRMAR PEDIDO - Valida stock, DESCUENTA STOCK, GENERA PDF REMITO, cambia a "Confirmado"
 // ------------------------------------------------------------
 
 function confirmarPedido(idPedido, deviceId, deviceType) {
@@ -2196,8 +2196,9 @@ function confirmarPedido(idPedido, deviceId, deviceType) {
     const hojaPed = ss.getSheetByName("Pedidos");
     const hojaDet = ss.getSheetByName("Detalle_Pedido");
     const hojaArt = ss.getSheetByName("API_Prueba");
+    const hojaMov = ss.getSheetByName("Movimientos");
 
-    if (!hojaPed || !hojaDet || !hojaArt) {
+    if (!hojaPed || !hojaDet || !hojaArt || !hojaMov) {
       return { exito: false, error: "Faltan hojas necesarias" };
     }
 
@@ -2215,7 +2216,8 @@ function confirmarPedido(idPedido, deviceId, deviceType) {
           direccion: String(datosPed[i][2] || "").trim(),
           director: String(datosPed[i][3] || "").trim(),
           referencia: String(datosPed[i][4] || "").trim(),
-          estado: String(datosPed[i][5] || "").trim()
+          estado: String(datosPed[i][5] || "").trim(),
+          carpetaRemitos: String(datosPed[i][8] || "").trim()  // Columna I
         };
 
         break;
@@ -2296,139 +2298,6 @@ function confirmarPedido(idPedido, deviceId, deviceType) {
       };
     }
 
-    // ✅ SOLO CAMBIA ESTADO A "Confirmado" — NO descuenta stock, NO genera PDF
-    hojaPed.getRange(filaPed, 6).setValue("Confirmado");
-    // Columna H (PDF_Remito) queda vacía hasta la entrega real
-    // Opcional: registrar origen en columna J si se quiere trackear confirmaciones
-    const origen = deviceType || "legacy";
-    hojaPed.getRange(filaPed, 10).setValue(origen);
-
-    return {
-      exito: true,
-      mensaje: "Pedido confirmado (lista guardada). Stock NO descontado. Use 'generarRemitoEntrega' cuando salgan los productos.",
-      estadoNuevo: "Confirmado",
-      esHistorico: esHistorico
-    };
-
-  } catch (e) {
-    return { exito: false, error: e.message };
-  } finally {
-    lock.releaseLock();
-  }
-}
-
-// ------------------------------------------------------------
-// NUEVO: GENERAR REMITO ENTREGA - Descuenta stock + PDF con firmas
-// ------------------------------------------------------------
-
-function generarRemitoEntrega(idPedido, deviceId, deviceType) {
-  const lock = LockService.getScriptLock();
-
-  try {
-    lock.waitLock(30000);
-
-    if (!idPedido) {
-      return { exito: false, error: "Falta ID" };
-    }
-
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const hojaPed = ss.getSheetByName("Pedidos");
-    const hojaDet = ss.getSheetByName("Detalle_Pedido");
-    const hojaArt = ss.getSheetByName("API_Prueba");
-    const hojaMov = ss.getSheetByName("Movimientos");
-
-    if (!hojaPed || !hojaDet || !hojaArt || !hojaMov) {
-      return { exito: false, error: "Faltan hojas necesarias" };
-    }
-
-    const datosPed = hojaPed.getDataRange().getValues();
-    let filaPed = -1;
-    let pedido = null;
-
-    for (let i = 1; i < datosPed.length; i++) {
-      if (String(datosPed[i][0]).trim() === String(idPedido).trim()) {
-        filaPed = i + 1;
-
-        pedido = {
-          id: String(datosPed[i][0]).trim(),
-          nota: String(datosPed[i][1] || "").trim(),
-          direccion: String(datosPed[i][2] || "").trim(),
-          director: String(datosPed[i][3] || "").trim(),
-          referencia: String(datosPed[i][4] || "").trim(),
-          estado: String(datosPed[i][5] || "").trim(),
-          carpetaRemitos: String(datosPed[i][8] || "").trim()  // Columna I
-        };
-
-        break;
-      }
-    }
-
-    if (filaPed === -1) {
-      return { exito: false, error: "Pedido no encontrado" };
-    }
-
-    if (pedido.estado !== "Confirmado") {
-      return {
-        exito: false,
-        error: "Solo se pueden entregar pedidos en estado 'Confirmado'. Estado actual: " + pedido.estado
-      };
-    }
-
-    const datosDet = hojaDet.getDataRange().getValues();
-    const items = [];
-
-    for (let i = 1; i < datosDet.length; i++) {
-      if (String(datosDet[i][1]).trim() === String(idPedido).trim()) {
-        items.push({
-          articuloNombre: String(datosDet[i][2] || "").trim(),
-          articuloId: String(datosDet[i][3] || "").trim(),
-          categoria: String(datosDet[i][4] || "").trim(),
-          cantidad: Number(datosDet[i][5]) || 0,
-          textoCantidad: String(datosDet[i][6] || ""),
-          formatoCantidad: String(datosDet[i][7] || "unidades").trim()
-        });
-      }
-    }
-
-    if (items.length === 0) {
-      return { exito: false, error: "El pedido no tiene artículos" };
-    }
-
-    const datosArt = hojaArt.getDataRange().getValues();
-    const artIndex = {};
-
-    for (let i = 1; i < datosArt.length; i++) {
-      artIndex[String(datosArt[i][0]).trim()] = {
-        fila: i + 1,
-        nombre: String(datosArt[i][1] || "").trim(),
-        stock: Number(datosArt[i][2]) || 0
-      };
-    }
-
-    // Validar stock ANTES de descontar (doble chequeo por si cambió desde la confirmación)
-    const faltantes = [];
-
-    items.forEach(function(it) {
-      const art = artIndex[it.articuloId];
-
-      if (!art) {
-        faltantes.push(it.articuloNombre + " (no encontrado)");
-      } else if (art.stock < it.cantidad) {
-        faltantes.push(
-          it.articuloNombre +
-          " (stock " + art.stock +
-          ", pide " + it.cantidad + ")"
-        );
-      }
-    });
-
-    if (faltantes.length > 0) {
-      return {
-        exito: false,
-        error: "Stock insuficiente al momento de la entrega: " + faltantes.join(" / ")
-      };
-    }
-
     const nroRemito = obtenerProximoNroRemito();
     const ahoraARG = new Date(Date.now() - (3 * 60 * 60 * 1000));
     const origen = deviceType || "legacy";
@@ -2448,32 +2317,103 @@ function generarRemitoEntrega(idPedido, deviceId, deviceType) {
         pedido.direccion,
         nroRemito,
         "",
-        "Entrega Pedido #" + pedido.id,
-        origen  // Columna J: Origen_Dispositivo
+        "Confirmación Pedido #" + pedido.id,
+        origen
       ]);
     });
 
     invalidarCacheArticulos();
 
-    // ✅ GENERA PDF CON FIRMAS (usa carpeta por Dirección - crear si no existe)
+    // ✅ GENERA PDF REMITO (usa carpeta por Dirección - crear si no existe)
     let pdfUrl = "";
 
     try {
-      pdfUrl = generarRemitoEntregaPDF(pedido, items, nroRemito, pedido.direccion);
+      pdfUrl = generarRemitoConfirmadoPDF(pedido, items, nroRemito, pedido.direccion);
     } catch (err) {
       pdfUrl = "ERROR_PDF: " + err.message;
     }
 
-    // ✅ CAMBIA ESTADO A "Entregado" + GUARDA PDF + ORIGEN
-    hojaPed.getRange(filaPed, 6).setValue("Entregado");
-    hojaPed.getRange(filaPed, 8).setValue(pdfUrl || nroRemito);
+    // ✅ CAMBIA ESTADO A "Confirmado" + GUARDA PDF + ORIGEN
+    hojaPed.getRange(filaPed, 6).setValue("Confirmado");
+    hojaPed.getRange(filaPed, 8).setValue(pdfUrl || nroRemito);  // Columna H: PDF_Remito
     hojaPed.getRange(filaPed, 10).setValue(origen);
 
     return {
       exito: true,
       nroRemito: nroRemito,
       pdfUrl: pdfUrl,
-      mensaje: "Entrega registrada. Stock descontado. Remito " + nroRemito + " generado con firmas.",
+      mensaje: "Pedido confirmado. Stock descontado. Remito " + nroRemito + " generado.",
+      estadoNuevo: "Confirmado",
+      esHistorico: esHistorico
+    };
+
+  } catch (e) {
+    return { exito: false, error: e.message };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ------------------------------------------------------------
+// DEPRECADO: CONFIRMAR ENTREGA FÍSICA - Cambia estado a "Entregado" sin generar PDF
+// (El PDF ya se generó en la confirmación. Esta función es solo para confirmar entrega física)
+// ------------------------------------------------------------
+
+function confirmarEntregaFisica(idPedido, deviceId, deviceType) {
+  const lock = LockService.getScriptLock();
+
+  try {
+    lock.waitLock(30000);
+
+    if (!idPedido) {
+      return { exito: false, error: "Falta ID" };
+    }
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const hojaPed = ss.getSheetByName("Pedidos");
+
+    if (!hojaPed) {
+      return { exito: false, error: "Hoja Pedidos no encontrada" };
+    }
+
+    const datosPed = hojaPed.getDataRange().getValues();
+    let filaPed = -1;
+    let pedido = null;
+
+    for (let i = 1; i < datosPed.length; i++) {
+      if (String(datosPed[i][0]).trim() === String(idPedido).trim()) {
+        filaPed = i + 1;
+
+        pedido = {
+          id: String(datosPed[i][0]).trim(),
+          estado: String(datosPed[i][5] || "").trim()
+        };
+
+        break;
+      }
+    }
+
+    if (filaPed === -1) {
+      return { exito: false, error: "Pedido no encontrado" };
+    }
+
+    if (pedido.estado !== "Confirmado") {
+      return {
+        exito: false,
+        error: "Solo se puede confirmar entrega física de pedidos en estado 'Confirmado'. Estado actual: " + pedido.estado
+      };
+    }
+
+    const ahoraARG = new Date(Date.now() - (3 * 60 * 60 * 1000));
+    const origen = deviceType || "legacy";
+
+    // Cambiar estado a "Entregado" (NO descuenta stock, NO genera PDF - ya se hizo en confirmación)
+    hojaPed.getRange(filaPed, 6).setValue("Entregado");
+    hojaPed.getRange(filaPed, 10).setValue(origen);
+
+    return {
+      exito: true,
+      mensaje: "Entrega física confirmada. Estado: Entregado.",
       estadoNuevo: "Entregado"
     };
 
@@ -2482,6 +2422,18 @@ function generarRemitoEntrega(idPedido, deviceId, deviceType) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// ------------------------------------------------------------
+// ALIAS DE COMPATIBILIDAD: generarRemitoEntrega -> confirmarEntregaFisica
+// Se mantiene para no romper llamadas existentes del frontend
+// ------------------------------------------------------------
+
+function generarRemitoEntrega(idPedido, deviceId, deviceType) {
+  // DEPRECADO: El flujo nuevo genera PDF en confirmarPedido.
+  // Esta función ahora solo confirma entrega física.
+  console.warn("⚠️ generarRemitoEntrega DEPRECADO: use confirmarEntregaFisica. El PDF ya se generó en la confirmación.");
+  return confirmarEntregaFisica(idPedido, deviceId, deviceType);
 }
 
 // ------------------------------------------------------------
@@ -2732,6 +2684,199 @@ function generarRemitoEntregaPDF(pedido, items, nroRemito, nombreDireccion) {
   const archivo = carpetaDestino.createFile(blob);
 
   return archivo.getUrl();
+}
+
+// ------------------------------------------------------------
+// NUEVO: PDF REMITO CONFIRMADO - Solo bloque RECIBE (Nombre + Firma)
+// Sin bloque ENTREGA (DNI, Fecha, Hora)
+// ------------------------------------------------------------
+
+function generarRemitoConfirmadoPDF(pedido, items, nroRemito, nombreDireccion) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const hojaConfig = ss.getSheetByName("Configuracion");
+
+  // Resolver carpeta de Drive: SIEMPRE usar carpeta por Dirección (crear si no existe)
+  const carpetaDestino = obtenerOCrearCarpetaRemitos(nombreDireccion);
+
+  const textoRemito = hojaConfig
+    ? hojaConfig.getRange("B1").getValue()
+    : "En el día de la fecha, la Dirección de Compras, Contrataciones y Suministros se complace en informar que se procede a la entrega de los siguientes elementos.";
+
+  const ahoraARG = new Date(Date.now() - (3 * 60 * 60 * 1000));
+
+  const fechaTxt = Utilities.formatDate(
+    ahoraARG,
+    "America/Argentina/Buenos_Aires",
+    "dd 'de' MMMM 'de' yyyy"
+  );
+
+  const anioRemito = ahoraARG.getFullYear();
+
+  let filasHTML = "";
+
+  items.forEach(function(it, idx) {
+    const fondo = idx % 2 === 0 ? "#ffffff" : "#f8fafc";
+    const numArt = String(idx + 1).padStart(2, "0");
+    const cantidadMostrar = it.textoCantidad || it.cantidad;
+
+    filasHTML +=
+      '<tr style="background:' + fondo + '; border-bottom: 1px solid #e2e8f0;">' +
+        '<td style="padding: 8px 10px; font-size: 12px; text-align: center; border-right: 1px solid #e2e8f0;">' + numArt + '</td>' +
+        '<td style="padding: 8px 10px; font-size: 12px;">' + escaparHTML(it.articuloNombre) + '</td>' +
+        '<td style="padding: 8px 10px; font-size: 12px; text-align: center;">' + cantidadMostrar + '</td>' +
+      '</tr>';
+  });
+
+  // Total de unidades
+  const totalUnidades = items.reduce((sum, it) => sum + (Number(it.cantidad) || 0), 0);
+
+  const html =
+    '<!DOCTYPE html><html><head><meta charset="UTF-8"></head>' +
+    '<body style="font-family: Arial, sans-serif; margin: 0; padding: 40px; color: #000000; background: #ffffff; line-height: 1.5;">' +
+      '<div style="text-align: right; font-size: 12px; margin-bottom: 30px;">La Plata, ' + fechaTxt + '</div>' +
+      '<div style="text-align: center; font-weight: bold; font-size: 14px; margin-bottom: 25px; text-transform: uppercase;">Dirección de Compras, Contrataciones y Suministros</div>' +
+      '<div style="font-size: 12px; margin-bottom: 20px;">' +
+        '<div style="margin-bottom: 5px;"><strong>Área solicitante:</strong> ' + escaparHTML(pedido.direccion) + '</div>' +
+        '<div style="margin-bottom: 5px;"><strong>Director:</strong> ' + escaparHTML(pedido.director || "—") + '</div>' +
+        '<div style="margin-bottom: 5px;"><strong>Referencia:</strong> ' + escaparHTML(pedido.referencia || "—") + '</div>' +
+        '<div style="margin-bottom: 5px;"><strong>Nota Interna:</strong> ' + escaparHTML(pedido.nota || "—") + '</div>' +
+        '<div style="margin-bottom: 5px;"><strong>Número:</strong> NO-' + anioRemito + '-' + nroRemito.replace("-", "") + '-GDEBA-DPFTMTRAGP</div>' +
+      '</div>' +
+      '<div style="font-size: 12px; text-align: justify; margin-bottom: 25px;">' + escaparHTML(textoRemito) + '</div>' +
+      '<table style="width: 100%; border-collapse: collapse; border: 1px solid #000000; margin-bottom: 20px;">' +
+        '<thead><tr style="background: #e2e8f0; border-bottom: 1px solid #000000;">' +
+          '<th style="padding: 8px; text-align: center; font-size: 12px; font-weight: bold; width: 50px; border-right: 1px solid #000000;">Art</th>' +
+          '<th style="padding: 8px; text-align: left; font-size: 12px; font-weight: bold; border-right: 1px solid #000000;">Descripción</th>' +
+          '<th style="padding: 8px; text-align: center; font-size: 12px; font-weight: bold; width: 80px;">unidad</th>' +
+        '</tr></thead><tbody>' + filasHTML + '</tbody>' +
+      '</table>' +
+      '<div style="font-size: 12px; font-weight: bold; margin-bottom: 40px; text-align: right;">' +
+        'Total de unidades: ' + totalUnidades.toLocaleString('es-AR') +
+      '</div>' +
+
+      // BLOQUE RECIBE - Solo Nombre y Firma (sin DNI, sin Fecha/Hora)
+      '<div style="margin-top: 60px;">' +
+        '<div style="font-size: 14px; font-weight: bold; margin-bottom: 20px;">RECIBE</div>' +
+        '<div style="display: inline-block; text-align: left; min-width: 300px;">' +
+          '<div style="margin-bottom: 20px;"><strong>Nombre:</strong> ________________________________________</div>' +
+          '<div><strong>Firma:</strong> ________________________________________</div>' +
+        '</div>' +
+      '</div>' +
+
+      '<div style="margin-top: 30px; text-align: center; font-size: 9px; color: #666666;">' +
+        'Documento generado automáticamente el ' + fechaTxt + ' · Pedido #' + pedido.id +
+      '</div>' +
+    '</body></html>';
+
+  const blob = Utilities
+    .newBlob(html, "text/html", "remito_confirmado.html")
+    .getAs("application/pdf")
+    .setName("Remito_Confirmado_" + nroRemito + ".pdf");
+
+  const archivo = carpetaDestino.createFile(blob);
+
+  return archivo.getUrl();
+}
+
+// ------------------------------------------------------------
+// NUEVO: Regenerar remito para pedido Confirmado sin PDF
+// ------------------------------------------------------------
+
+function regenerarRemitoConfirmado(idPedido) {
+  const lock = LockService.getScriptLock();
+
+  try {
+    lock.waitLock(30000);
+
+    if (!idPedido) {
+      return { exito: false, error: "Falta ID de pedido" };
+    }
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const hojaPed = ss.getSheetByName("Pedidos");
+    const hojaDet = ss.getSheetByName("Detalle_Pedido");
+
+    if (!hojaPed || !hojaDet) {
+      return { exito: false, error: "Faltan hojas necesarias" };
+    }
+
+    const datosPed = hojaPed.getDataRange().getValues();
+    let filaPed = -1;
+    let pedido = null;
+
+    for (let i = 1; i < datosPed.length; i++) {
+      if (String(datosPed[i][0]).trim() === String(idPedido).trim()) {
+        filaPed = i + 1;
+
+        pedido = {
+          id: String(datosPed[i][0]).trim(),
+          nota: String(datosPed[i][1] || "").trim(),
+          direccion: String(datosPed[i][2] || "").trim(),
+          director: String(datosPed[i][3] || "").trim(),
+          referencia: String(datosPed[i][4] || "").trim(),
+          estado: String(datosPed[i][5] || "").trim()
+        };
+
+        break;
+      }
+    }
+
+    if (filaPed === -1) {
+      return { exito: false, error: "Pedido no encontrado" };
+    }
+
+    if (pedido.estado !== "Confirmado") {
+      return {
+        exito: false,
+        error: "Solo se pueden regenerar remitos de pedidos en estado 'Confirmado'. Estado actual: " + pedido.estado
+      };
+    }
+
+    const datosDet = hojaDet.getDataRange().getValues();
+    const items = [];
+
+    for (let i = 1; i < datosDet.length; i++) {
+      if (String(datosDet[i][1]).trim() === String(idPedido).trim()) {
+        items.push({
+          articuloNombre: String(datosDet[i][2] || "").trim(),
+          articuloId: String(datosDet[i][3] || "").trim(),
+          categoria: String(datosDet[i][4] || "").trim(),
+          cantidad: Number(datosDet[i][5]) || 0,
+          textoCantidad: String(datosDet[i][6] || ""),
+          formatoCantidad: String(datosDet[i][7] || "unidades").trim()
+        });
+      }
+    }
+
+    if (items.length === 0) {
+      return { exito: false, error: "El pedido no tiene artículos" };
+    }
+
+    const nroRemito = obtenerProximoNroRemito();
+
+    // Generar nuevo PDF
+    let pdfUrl = "";
+    try {
+      pdfUrl = generarRemitoConfirmadoPDF(pedido, items, nroRemito, pedido.direccion);
+    } catch (err) {
+      return { exito: false, error: "Error generando PDF: " + err.message };
+    }
+
+    // Actualizar columna H (PDF_Remito)
+    hojaPed.getRange(filaPed, 8).setValue(pdfUrl);
+
+    return {
+      exito: true,
+      nroRemito: nroRemito,
+      pdfUrl: pdfUrl,
+      mensaje: "Remito regenerado correctamente."
+    };
+
+  } catch (e) {
+    return { exito: false, error: e.message };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // ============================================================
