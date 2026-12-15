@@ -2873,6 +2873,8 @@ async function manejarAccionPedido(accion, pedido) {
 
             await cargarListaPedidos();
             await cargarArticulos();
+            renderizarHojaSeguimiento();      // Actualiza tabla y contadores
+            renderizarResumenSeguimiento();   // Actualiza chips de contadores
             renderizarDetallePedido();
         } catch (e) {
             mostrarToast('Error: ' + e.message, 'error');
@@ -3639,14 +3641,14 @@ function inicioDiaPedido(fecha = new Date()) {
     return new Date(fecha.getFullYear(), fecha.getMonth(), fecha.getDate());
 }
 
-// ✅ RESTAURADO: Pendientes siempre visibles como "hoy"
+// ✅ RESTAURADO: Pendientes y Confirmados siempre visibles como "hoy"
 function filtrarPedidosPorFecha(pedidos, filtro) {
     const lista = Array.isArray(pedidos) ? pedidos : [];
     if (filtro === 'todos') return lista;
     const hoy = inicioDiaPedido();
     if (filtro === 'hoy') {
         return lista.filter(p => {
-            if (p.estado === 'Pendiente') return true;
+            if (p.estado === 'Pendiente' || p.estado === 'Confirmado') return true;
             const fecha = fechaLocalPedido(p);
             return fecha && fecha.getTime() === hoy.getTime();
         });
@@ -3655,7 +3657,7 @@ function filtrarPedidosPorFecha(pedidos, filtro) {
         const lunes = new Date(hoy);
         lunes.setDate(lunes.getDate() - ((lunes.getDay() + 6) % 7));
         return lista.filter(p => {
-            if (p.estado === 'Pendiente') return true;
+            if (p.estado === 'Pendiente' || p.estado === 'Confirmado') return true;
             const fecha = fechaLocalPedido(p);
             return fecha && fecha >= lunes && fecha <= hoy;
         });
@@ -3670,13 +3672,13 @@ function filtrarPedidosPorEstado(pedidos, estado) {
 
 function calcularContadoresEstado(pedidos) {
     const lista = Array.isArray(pedidos) ? pedidos : [];
-    const hoy = filtrarPedidosPorFecha(lista, 'hoy');
-    const pendientesHoy = hoy.filter(p => p.estado === 'Pendiente');
+    const pendientes = lista.filter(p => p.estado === 'Pendiente');
+    const confirmados = lista.filter(p => p.estado === 'Confirmado');
     return {
-        pendientes: lista.filter(p => p.estado === 'Pendiente').length,
-        pendientesHoy: pendientesHoy.length,
-        unidadesPendientesHoy: pendientesHoy.reduce((total, p) => total + (Number(p.totalUnidades) || (p.items || []).reduce((suma, item) => suma + (Number(item.cantidad) || 0), 0)), 0),
-        confirmadosHoy: hoy.filter(p => p.estado === 'Confirmado').length
+        pendientes: pendientes.length,
+        pendientesHoy: pendientes.length,  // Pendientes = siempre "hoy"
+        unidadesPendientesHoy: pendientes.reduce((total, p) => total + (Number(p.totalUnidades) || (p.items || []).reduce((suma, item) => suma + (Number(item.cantidad) || 0), 0)), 0),
+        confirmadosHoy: confirmados.length  // TODOS los Confirmados (pendientes de entrega)
     };
 }
 
@@ -3748,10 +3750,13 @@ function renderizarHojaSeguimiento() {
                     const tienePdf = p.pdfRemito && p.pdfRemito.startsWith('http');
                     const pdfUrl = p.pdfRemito || '';
 
-                    // Acciones: ojo (ver) + confirmar (solo Pendiente) + PDF (solo Entregado con PDF)
+                    // Acciones: ojo (ver) + confirmar (solo Pendiente) + entregar (solo Confirmado) + PDF (solo Entregado con PDF)
                     const btnVer = `<button type="button" class="pedidos-acciones-icono" data-pedido-accion="ver" data-pedido-id="${escapeHtml(p.id)}" aria-label="Ver detalle" title="Ver detalle">👁️</button>`;
                     const btnConfirmar = esPendiente
                         ? `<button type="button" class="pedidos-acciones-icono" data-pedido-accion="confirmar" data-pedido-id="${escapeHtml(p.id)}" aria-label="Confirmar pedido" title="Confirmar pedido">✅</button>`
+                        : '';
+                    const btnEntregar = p.estado === 'Confirmado'
+                        ? `<button type="button" class="pedidos-acciones-icono" data-pedido-accion="entregar" data-pedido-id="${escapeHtml(p.id)}" aria-label="Generar remito / Entregar" title="Generar remito / Entregar">📦</button>`
                         : '';
                     const btnPdf = esEntregado && tienePdf
                         ? `<button type="button" class="pedidos-acciones-icono btn-remito generado" data-pedido-accion="pdf" data-pedido-id="${escapeHtml(p.id)}" data-pdf-url="${escapeHtml(pdfUrl)}" aria-label="Ver remito de entrega" title="Ver remito en nueva pestaña">
@@ -3759,7 +3764,7 @@ function renderizarHojaSeguimiento() {
                         </button>`
                         : '';
 
-                    const acciones = `${btnVer}${btnConfirmar}${btnPdf}`;
+                    const acciones = `${btnVer}${btnConfirmar}${btnEntregar}${btnPdf}`;
                     return `<tr data-pedido-id="${escapeHtml(p.id)}"><td><span class="pedidos-fecha-hora">${escapeHtml(hora)}</span></td><td><strong class="pedidos-direccion">${escapeHtml(p.direccion || 'Sin dirección')}</strong><span class="pedidos-codigo">${escapeHtml(p.nota || `#${p.id}`)}</span></td><td>${escapeHtml(p.director || '—')}</td><td><span class="pedidos-items-resumen">${items}</span></td><td><strong class="pedidos-unidades">${unidades}</strong><span class="pedidos-unidades-label">ud.</span></td><td><span class="badge-estado ${estadoClase}">${escapeHtml(p.estado || 'Sin estado')}</span></td><td><div class="pedidos-acciones">${acciones}</div></td></tr>`;
                 }).join('')}</tbody>
             </table>
