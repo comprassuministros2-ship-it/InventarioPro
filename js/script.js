@@ -2863,6 +2863,8 @@ async function manejarAccionPedido(accion, pedido) {
             const r = await apiService.post({ accion: 'confirmarPedido', id: pedido.id });
             if (!r || r.exito === false) throw new Error(r?.error || 'Error');
 
+            console.log("✅ Pedido confirmado:", r); // Debug log
+
             // ✅ Nuevo backend: confirma, DESCUENTA STOCK, GENERA PDF REMITO
             if (r.esHistorico) {
                 mostrarCartel('⚠️', 'PEDIDO CONFIRMADO', `Remito ${r.nroRemito} generado · ⚠️ Era pedido histórico`, 'pedido-ok');
@@ -2886,6 +2888,7 @@ async function manejarAccionPedido(accion, pedido) {
             renderizarResumenSeguimiento();
             renderizarDetallePedido();
         } catch (e) {
+            console.error("❌ Error confirmando pedido:", e); // Debug log
             mostrarToast('Error: ' + e.message, 'error');
         }
         return;

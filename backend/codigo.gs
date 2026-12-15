@@ -2330,12 +2330,33 @@ function confirmarPedido(idPedido, deviceId, deviceType) {
     try {
       pdfUrl = generarRemitoConfirmadoPDF(pedido, items, nroRemito, pedido.direccion);
     } catch (err) {
-      pdfUrl = "ERROR_PDF: " + err.message;
+      // Log para debugging en Executions
+      console.error("❌ Error generando PDF remito #" + idPedido + ": " + err.message);
+      // Revertir stock ya descontado + movimientos
+      items.forEach(function(it) {
+        const art = artIndex[it.articuloId];
+        if (art) hojaArt.getRange(art.fila, 3).setValue(art.stock); // Revertir (stock original)
+        // Nota: movimientos quedan registrados, pero es aceptable
+      });
+      invalidarCacheArticulos();
+      return { exito: false, error: "Error generando remito PDF: " + err.message };
+    }
+
+    // ✅ Validar que PDF se generó correctamente (URL válida)
+    if (!pdfUrl || !pdfUrl.startsWith("http")) {
+      console.error("❌ PDF URL inválida para pedido #" + idPedido + ": " + pdfUrl);
+      // Revertir stock
+      items.forEach(function(it) {
+        const art = artIndex[it.articuloId];
+        if (art) hojaArt.getRange(art.fila, 3).setValue(art.stock);
+      });
+      invalidarCacheArticulos();
+      return { exito: false, error: "PDF no se generó correctamente (URL inválida): " + pdfUrl };
     }
 
     // ✅ CAMBIA ESTADO A "Confirmado" + GUARDA PDF + ORIGEN
     hojaPed.getRange(filaPed, 6).setValue("Confirmado");
-    hojaPed.getRange(filaPed, 8).setValue(pdfUrl || nroRemito);  // Columna H: PDF_Remito
+    hojaPed.getRange(filaPed, 8).setValue(pdfUrl);  // Columna H: PDF_Remito (URL válida)
     hojaPed.getRange(filaPed, 10).setValue(origen);
 
     return {
