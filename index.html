@@ -646,31 +646,24 @@
                         <div class="pedidos-grid">
                             <div class="pedidos-form">
                                 <form id="formPedido">
-                                    <!-- ACCORDION: Datos del pedido -->
-                                    <div class="pedidos-accordion" data-accordion="datos-pedido">
-                                        <button type="button" class="pedidos-accordion-header" aria-expanded="true">
-                                            <span>Datos del pedido</span>
-                                        </button>
-                                        <div class="pedidos-accordion-body">
-                                            <div class="form-group buscador-articulo-group">
-                                                <label for="inputDireccionPedido">DIRECCIÓN SOLICITANTE *</label>
-                                                <div class="buscador-wrapper">
-                                                    <input type="text" id="inputDireccionPedido" placeholder="Buscar dirección..." autocomplete="off" required>
-                                                    <span class="icono-lupa">🔍</span>
-                                                    <ul id="listaDireccionesPedido" class="dropdown-lista"></ul>
-                                                </div>
-                                                <input type="hidden" id="direccionPedido" value="">
-                                                <input type="hidden" id="carpetaRemitosPedido" value="">
-                                            </div>
-                                            <div class="form-group">
-                                                <label for="directorPedido">DIRECTOR / SOLICITANTE</label>
-                                                <input type="text" id="directorPedido" placeholder="Nombre del director/solicitante" required>
-                                            </div>
-                                            <div class="form-group">
-                                                <label for="referenciaPedido">REFERENCIA / MOTIVO</label>
-                                                <input type="text" id="referenciaPedido" placeholder="Ej: Reposición mensual">
-                                            </div>
+                                    <!-- Datos del pedido (sin acordeón, siempre visibles) -->
+                                    <div class="form-group buscador-articulo-group">
+                                        <label for="inputDireccionPedido">DIRECCIÓN SOLICITANTE *</label>
+                                        <div class="buscador-wrapper">
+                                            <input type="text" id="inputDireccionPedido" placeholder="Buscar dirección..." autocomplete="off" required>
+                                            <span class="icono-lupa">🔍</span>
+                                            <ul id="listaDireccionesPedido" class="dropdown-lista"></ul>
                                         </div>
+                                        <input type="hidden" id="direccionPedido" value="">
+                                        <input type="hidden" id="carpetaRemitosPedido" value="">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="directorPedido">DIRECTOR / SOLICITANTE</label>
+                                        <input type="text" id="directorPedido" placeholder="Nombre del director/solicitante" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="referenciaPedido">REFERENCIA / MOTIVO</label>
+                                        <input type="text" id="referenciaPedido" placeholder="Ej: Reposición mensual">
                                     </div>
                                     <!-- Sticky article search on mobile -->
                                     <div class="form-group buscador-articulo-group buscador-articulo-group--sticky">

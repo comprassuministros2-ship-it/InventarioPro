@@ -4260,58 +4260,6 @@ body {
 
     /* ===== NUEVO PEDIDO — Mobile UX Improvements ===== */
 
-    /* Accordion for "Datos del pedido" */
-    .pedidos-accordion {
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        overflow: hidden;
-        margin-bottom: 0.75rem;
-        background: var(--bg-card);
-    }
-
-    .pedidos-accordion-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        width: 100%;
-        padding: 0.9rem 1.2rem;
-        background: var(--bg-card);
-        border: none;
-        cursor: pointer;
-        transition: background 0.15s;
-        user-select: none;
-        font-size: 1rem;
-        font-weight: 600;
-        color: var(--text);
-        text-align: left;
-    }
-
-    .pedidos-accordion-header:hover,
-    .pedidos-accordion-header:focus {
-        background: var(--bg-hover);
-    }
-
-    .pedidos-accordion-body {
-        max-height: 0;
-        overflow: hidden;
-        padding: 0 1.2rem;
-        background: transparent;
-        transition: max-height 0.3s ease, padding 0.3s ease;
-    }
-
-    .pedidos-accordion-body.open {
-        max-height: 500px; /* Suficiente para el contenido */
-        padding: 1rem 1.2rem;
-    }
-
-    .pedidos-accordion-body > .form-group:first-child {
-        margin-top: 0;
-    }
-
-    .pedidos-accordion-body > .form-group:last-child {
-        margin-bottom: 0;
-    }
-
     /* Sticky article search bar */
     .buscador-articulo-group--sticky {
         position: sticky;

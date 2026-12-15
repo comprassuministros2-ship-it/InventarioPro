@@ -3168,7 +3168,6 @@ function configurarPedidos() {
     configurarBuscadorDireccionesPedido();
 
     // Mobile UX improvements
-    initPedidosAccordion();
     initCarritoBottomSheet();
 
     cambiarTabPedidos('seguimiento');
@@ -3376,50 +3375,9 @@ function configurarBuscadorArticulosPedido() {
 }
 
 /* ============================================================
-   MOBILE UX: Nuevo Pedido — Accordion + Bottom Sheet
+   MOBILE UX: Nuevo Pedido — Bottom Sheet
    ============================================================ */
 
-/**
- * Inicializa el acordeón "Datos del pedido" con auto-collapse
- * cuando se autocompleta el director desde la dirección seleccionada.
- */
-function initPedidosAccordion() {
-    const accordion = document.querySelector('[data-accordion="datos-pedido"]');
-    if (!accordion) return;
-
-    const header = accordion.querySelector('.pedidos-accordion-header');
-    const body = accordion.querySelector('.pedidos-accordion-body');
-    if (!header || !body) return;
-
-    // Toggle on header click
-    header.addEventListener('click', () => {
-        const isOpen = body.classList.toggle('open');
-        header.setAttribute('aria-expanded', String(isOpen));
-    });
-
-    // Auto-close when director is auto-populated from dirección
-    const directorInput = document.getElementById('directorPedido');
-    const direccionHidden = document.getElementById('direccionPedido');
-
-    if (!directorInput || !direccionHidden) return;
-
-    const observer = new MutationObserver(() => {
-        const direccionVal = direccionHidden.value;
-        const directorVal = directorInput.value;
-        // Only auto-close if both have values and accordion is currently open
-        if (direccionVal && directorVal && body.classList.contains('open')) {
-            body.classList.remove('open');
-            header.setAttribute('aria-expanded', 'false');
-        }
-    });
-
-    observer.observe(direccionHidden, { attributes: true, attributeFilter: ['value'] });
-    observer.observe(directorInput, { attributes: true, attributeFilter: ['value'] });
-
-    // Cleanup observer when tab changes (optional, but good practice)
-    // We'll store it on the accordion for potential cleanup
-    accordion._directorObserver = observer;
-}
 
 /**
  * Inicializa el bottom-sheet del carrito (tap/drag en carrito-resumen)
