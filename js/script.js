@@ -2780,7 +2780,9 @@ async function manejarAccionPedido(accion, pedido) {
         modoEdicionPedido = pedido.id;
         cambiarTabPedidos('nuevo');
         document.getElementById('directorPedido').value = pedido.director || '';
-        document.getElementById('referenciaPedido').value = pedido.referencia || '';
+        // Limpiar prefijo "Importado:" al precargar referencia (robot/import)
+        const refLimpia = (pedido.referencia || '').replace(/^Importado:\s*/i, '').trim();
+        document.getElementById('referenciaPedido').value = refLimpia;
         document.getElementById('inputDireccionPedido').value = pedido.direccion || '';
         document.getElementById('direccionPedido').value = pedido.direccion || '';
         document.getElementById('carpetaRemitosPedido').value = pedido.carpetaRemitos || '';

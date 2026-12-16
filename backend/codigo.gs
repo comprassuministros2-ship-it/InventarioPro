@@ -706,10 +706,28 @@ function login(usuario, password, userAgent) {
 // ============================================================
 
 // Obtiene o crea carpeta en Drive por nombre de Dirección
-function obtenerOCrearCarpetaRemitos(nombreDireccion) {
-  const nombre = String(nombreDireccion || "").trim();
+// Preferente: pedido.carpetaRemitos (col I). Si vacío → normalizar pedido.direccion
+function obtenerOCrearCarpetaRemitos(opts) {
+  // opts puede ser string (legacy) u objeto { carpetaRemitos, direccion }
+  let nombre = "";
+  if (typeof opts === "string") {
+    // Compatibilidad legacy: string = nombreDireccion crudo
+    nombre = String(opts || "").trim();
+  } else if (opts && typeof opts === "object") {
+    // Nuevo: objeto con carpetaRemitos (preferente) y direccion (fallback)
+    const carpeta = String(opts.carpetaRemitos || "").trim();
+    if (carpeta) {
+      nombre = carpeta;
+    } else {
+      const dir = String(opts.direccion || "").trim();
+      if (dir) {
+        nombre = normalizarNombreDireccion(dir);
+      }
+    }
+  }
+
   if (!nombre) {
-    throw new Error("Nombre de dirección vacío");
+    throw new Error("Nombre de dirección/carpeta vacío");
   }
 
   const folders = DriveApp.getFoldersByName(nombre);
@@ -2578,8 +2596,7 @@ function generarYGuardarRemitoPDF(pedido, items, nroRemito) {
         '<div style="margin-bottom: 5px;"><strong>Área solicitante:</strong> ' + escaparHTML(pedido.direccion) + '</div>' +
         '<div style="margin-bottom: 5px;"><strong>Director:</strong> ' + escaparHTML(pedido.director || "—") + '</div>' +
         '<div style="margin-bottom: 5px;"><strong>Referencia:</strong> ' + escaparHTML(pedido.referencia || "—") + '</div>' +
-        '<div style="margin-bottom: 5px;"><strong>Nota Interna:</strong> ' + escaparHTML(pedido.nota || "—") + '</div>' +
-        '<div style="margin-bottom: 5px;"><strong>Número:</strong> NO-' + anioRemito + '-' + nroRemito.replace("-", "") + '-GDEBA-DPFTMTRAGP</div>' +
+        '<div style="margin-bottom: 5px;"><strong>Nota de Solicitud:</strong> ' + escaparHTML(pedido.nota || "—") + '</div>' +
       '</div>' +
       '<div style="font-size: 12px; text-align: justify; margin-bottom: 25px;">' + escaparHTML(textoRemito) + '</div>' +
       '<table style="width: 100%; border-collapse: collapse; border: 1px solid #000000; margin-bottom: 40px;">' +
@@ -2615,8 +2632,11 @@ function generarRemitoEntregaPDF(pedido, items, nroRemito, nombreDireccion) {
   const hojaConfig = ss.getSheetByName("Configuracion");
 
   // Resolver carpeta de Drive: SIEMPRE usar carpeta por Dirección (crear si no existe)
-  // nombreDireccion viene de pedido.direccion (ej. "PLM Calle 3")
-  const carpetaDestino = obtenerOCrearCarpetaRemitos(nombreDireccion);
+  // Preferente: pedido.carpetaRemitos (col I). Fallback: normalizar pedido.direccion
+  const carpetaDestino = obtenerOCrearCarpetaRemitos({
+    carpetaRemitos: pedido.carpetaRemitos,
+    direccion: pedido.direccion
+  });
 
   const textoRemito = hojaConfig
     ? hojaConfig.getRange("B1").getValue()
@@ -2669,8 +2689,7 @@ function generarRemitoEntregaPDF(pedido, items, nroRemito, nombreDireccion) {
         '<div style="margin-bottom: 5px;"><strong>Área solicitante:</strong> ' + escaparHTML(pedido.direccion) + '</div>' +
         '<div style="margin-bottom: 5px;"><strong>Director:</strong> ' + escaparHTML(pedido.director || "—") + '</div>' +
         '<div style="margin-bottom: 5px;"><strong>Referencia:</strong> ' + escaparHTML(pedido.referencia || "—") + '</div>' +
-        '<div style="margin-bottom: 5px;"><strong>Nota Interna:</strong> ' + escaparHTML(pedido.nota || "—") + '</div>' +
-        '<div style="margin-bottom: 5px;"><strong>Número:</strong> NO-' + anioRemito + '-' + nroRemito.replace("-", "") + '-GDEBA-DPFTMTRAGP</div>' +
+        '<div style="margin-bottom: 5px;"><strong>Nota de Solicitud:</strong> ' + escaparHTML(pedido.nota || "—") + '</div>' +
       '</div>' +
       '<div style="font-size: 12px; text-align: justify; margin-bottom: 25px;">' + escaparHTML(textoRemito) + '</div>' +
       '<table style="width: 100%; border-collapse: collapse; border: 1px solid #000000; margin-bottom: 20px;">' +
@@ -2721,7 +2740,11 @@ function generarRemitoConfirmadoPDF(pedido, items, nroRemito, nombreDireccion) {
   const hojaConfig = ss.getSheetByName("Configuracion");
 
   // Resolver carpeta de Drive: SIEMPRE usar carpeta por Dirección (crear si no existe)
-  const carpetaDestino = obtenerOCrearCarpetaRemitos(nombreDireccion);
+  // Preferente: pedido.carpetaRemitos (col I). Fallback: normalizar pedido.direccion
+  const carpetaDestino = obtenerOCrearCarpetaRemitos({
+    carpetaRemitos: pedido.carpetaRemitos,
+    direccion: pedido.direccion
+  });
 
   const textoRemito = hojaConfig
     ? hojaConfig.getRange("B1").getValue()
@@ -2729,13 +2752,13 @@ function generarRemitoConfirmadoPDF(pedido, items, nroRemito, nombreDireccion) {
 
   const ahoraARG = new Date(Date.now() - (3 * 60 * 60 * 1000));
 
-  const fechaTxt = Utilities.formatDate(
-    ahoraARG,
-    "America/Argentina/Buenos_Aires",
-    "dd 'de' MMMM 'de' yyyy"
-  );
+  const mesesES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  const dia = ahoraARG.getDate();
+  const mes = mesesES[ahoraARG.getMonth()];
+  const anio = ahoraARG.getFullYear();
+  const fechaTxt = dia + ' de ' + mes + ' de ' + anio;
 
-  const anioRemito = ahoraARG.getFullYear();
+  const anioRemito = anio;
 
   let filasHTML = "";
 
@@ -2764,8 +2787,7 @@ function generarRemitoConfirmadoPDF(pedido, items, nroRemito, nombreDireccion) {
         '<div style="margin-bottom: 5px;"><strong>Área solicitante:</strong> ' + escaparHTML(pedido.direccion) + '</div>' +
         '<div style="margin-bottom: 5px;"><strong>Director:</strong> ' + escaparHTML(pedido.director || "—") + '</div>' +
         '<div style="margin-bottom: 5px;"><strong>Referencia:</strong> ' + escaparHTML(pedido.referencia || "—") + '</div>' +
-        '<div style="margin-bottom: 5px;"><strong>Nota Interna:</strong> ' + escaparHTML(pedido.nota || "—") + '</div>' +
-        '<div style="margin-bottom: 5px;"><strong>Número:</strong> NO-' + anioRemito + '-' + nroRemito.replace("-", "") + '-GDEBA-DPFTMTRAGP</div>' +
+        '<div style="margin-bottom: 5px;"><strong>Nota de Solicitud:</strong> ' + escaparHTML(pedido.nota || "—") + '</div>' +
       '</div>' +
       '<div style="font-size: 12px; text-align: justify; margin-bottom: 25px;">' + escaparHTML(textoRemito) + '</div>' +
       '<table style="width: 100%; border-collapse: collapse; border: 1px solid #000000; margin-bottom: 20px;">' +
