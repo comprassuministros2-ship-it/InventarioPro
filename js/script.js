@@ -596,8 +596,12 @@ function renderizarArticulosCalle3(datos) {
 }
 
 // ============================================================
-// 4. RENDERIZADO DE TARJETAS DE INVENTARIO (Nuevo diseño)
+// 4. RENDERIZADO DE INVENTARIO AGRUPADO POR CATEGORÍA
 // ============================================================
+
+// Clave para sessionStorage
+const STORAGE_EXPANDED_CATEGORIES = 'inventarioExpandedCategories';
+
 function renderizarArticulos(datos) {
     const contenedor = document.getElementById("contenedorInventario");
     if (!contenedor) return;
@@ -605,74 +609,347 @@ function renderizarArticulos(datos) {
     // Filtro: el inventario general NO muestra los de Calle 3
     datos = datos.filter(item => String(item.ubicacion || '').trim() !== 'Calle 3');
 
-    _renderInventarioCards(datos, contenedor, 'No se encontraron artículos que coincidan con la búsqueda.');
+    renderizarInventarioAgrupado(datos, contenedor);
 }
 
-// -------------------------------------------------------------------------
-// NUEVA FUNCIÓN UNIFICADA: Renderizado de tarjetas limpias (Mercado Libre style)
-// -------------------------------------------------------------------------
-function _renderInventarioCards(datos, contenedor, mensajeVacio) {
-    if (!datos || datos.length === 0) {
-        contenedor.innerHTML = `<p class="placeholder">${escapeHtml(mensajeVacio)}</p>`;
+/**
+ * Renderiza el inventario agrupado por categoría con expandir/contraer
+ * @param {Array} datos - Artículos ya filtrados (sin Calle 3)
+ * @param {HTMLElement} contenedor - Contenedor principal (#contenedorInventario)
+ */
+function renderizarInventarioAgrupado(datos, contenedor) {
+    // Agrupar por categoriaID
+    const grupos = {};
+    datos.forEach(item => {
+        const cat = (item.categoriaID || 'Sin categoría').trim();
+        if (!grupos[cat]) grupos[cat] = [];
+        grupos[cat].push(item);
+    });
+
+    // Ordenar categorías alfabéticamente
+    const categoriasOrdenadas = Object.keys(grupos).sort((a, b) => a.localeCompare(b, 'es'));
+
+    // Leer estado expandido de sessionStorage
+    let expandedCategories = {};
+    try {
+        const stored = sessionStorage.getItem(STORAGE_EXPANDED_CATEGORIES);
+        if (stored) expandedCategories = JSON.parse(stored);
+    } catch (e) {}
+
+    // Detectar si hay búsqueda activa o filtro de categoría (para auto-expandir)
+    const inputBusqueda = document.getElementById('inputBusqueda');
+    const selectUbicacion = document.getElementById('selectUbicacion');
+    const hayBusqueda = inputBusqueda && inputBusqueda.value.trim() !== '';
+    const hayFiltroCategoria = selectUbicacion && selectUbicacion.value !== 'todos' && selectUbicacion.value !== 'criticos';
+
+    // Contadores globales
+    let totalMostrados = 0;
+    let totalFiltrados = datos.length;
+
+    // Si no hay datos tras filtrar
+    if (totalFiltrados === 0) {
+        contenedor.innerHTML = `
+            <div class="inventario-progress-bar" role="status" aria-live="polite">
+                Mostrando 0 de 0 artículos
+            </div>
+            <p class="placeholder">No se encontraron artículos que coincidan con la búsqueda.</p>
+        `;
         return;
     }
 
-    let tarjetas = "";
-    datos.forEach(item => {
-        const stock = obtenerStock(item);
-        const stockClase = _obtenerClaseStock(stock, item);
-        const ubicacion = (item.ubicacion || 'Central').trim() || 'Central';
+    // Construir HTML por categoría
+    let html = `<div class="inventario-progress-bar" role="status" aria-live="polite">Mostrando <span id="contadorMostrados">0</span> de ${totalFiltrados} artículos</div>`;
+    html += '<div class="inventario-categorias-container">';
 
-        // Imagen/emoji del artículo - FOTO GRANDE sin cache-busting
-        const imgData = (item.imagen || '').trim();
-        let contenidoVisual = '';
+    categoriasOrdenadas.forEach(cat => {
+        const items = grupos[cat];
+        if (!items.length) return; // No mostrar categorías vacías
 
-        function esUrlImagenSegura(url) {
-            return url.startsWith('https://') || url.startsWith('http://') || url.startsWith('data:image/');
+        const totalEnCat = items.length;
+        const sinStock = items.filter(i => obtenerStock(i) === 0).length;
+        const stockBajo = items.filter(i => {
+            const s = obtenerStock(i);
+            const min = (i.stockMinimo && i.stockMinimo > 0) ? i.stockMinimo : 5;
+            return s > 0 && s <= min;
+        }).length;
+
+        // Solo mostrar 5 inicialmente, el resto se oculta
+        const MOSTRAR_INICIAL = 5;
+        const itemsVisibles = items.slice(0, MOSTRAR_INICIAL);
+        const itemsOcultos = items.slice(MOSTRAR_INICIAL);
+        const hayMas = itemsOcultos.length > 0;
+
+        // Determinar si esta categoría está expandida
+        // Auto-expandir si hay búsqueda/filtro y hay coincidencias en esta categoría
+        const categoriaExpandida = expandedCategories[cat] === true ||
+            (hayBusqueda || hayFiltroCategoria) && items.some(item => {
+                const termino = inputBusqueda?.value?.trim() || '';
+                const terminoNorm = normalizarTexto(termino);
+                const filtroCat = selectUbicacion?.value || 'todos';
+                // Verificar si el item coincide con la búsqueda actual
+                if (terminoNorm) {
+                    const idCoincide = normalizarTexto(item.id) === terminoNorm;
+                    const camposParciales = [item.articulo, item.categoriaID, item.patrimonio];
+                    const coincideParcial = camposParciales.some(c => normalizarTexto(c).includes(terminoNorm));
+                    if (!(idCoincide || coincideParcial)) return false;
+                }
+                // Verificar si coincide con filtro categoría
+                if (filtroCat !== 'todos' && filtroCat !== 'criticos') {
+                    if (normalizarTexto(item.categoriaID) !== normalizarTexto(filtroCat)) return false;
+                }
+                return true;
+            });
+
+        // Contar cuántos se muestran realmente (para el contador "Mostrando X de N")
+        const mostradosEnCat = categoriaExpandida ? totalEnCat : Math.min(MOSTRAR_INICIAL, totalEnCat);
+        totalMostrados += mostradosEnCat;
+
+        // Badges de alerta para el header de categoría
+        let badgesHtml = '';
+        if (sinStock > 0) badgesHtml += `<span class="badge-alerta badge-sin-stock">${sinStock} sin stock</span>`;
+        if (stockBajo > 0) badgesHtml += `<span class="badge-alerta badge-stock-bajo">${stockBajo} stock bajo</span>`;
+
+        // HTML de tarjetas de esta categoría
+        let tarjetasHtml = '';
+        itemsVisibles.forEach(item => {
+            tarjetasHtml += renderizarTarjetaAgrupada(item);
+        });
+
+        // Items ocultos (se mostrarán al expandir)
+        let tarjetasOcultasHtml = '';
+        if (hayMas) {
+            itemsOcultos.forEach(item => {
+                tarjetasOcultasHtml += renderizarTarjetaAgrupada(item);
+            });
         }
 
-        if (imgData.startsWith('img/')) {
-            const urlGitHub = `https://raw.githubusercontent.com/comprassuministros2-ship-it/InventarioPro/main/${imgData}`;
-            if (esUrlImagenSegura(urlGitHub)) {
-                contenidoVisual = `<img src="${escapeHtml(urlGitHub)}" alt="${escapeHtml(item.articulo)}" loading="lazy">`;
-            }
-        } else if (esUrlImagenSegura(imgData)) {
-            contenidoVisual = `<img src="${escapeHtml(imgData)}" alt="${escapeHtml(item.articulo)}" loading="lazy" onerror="this.style.display='none'; this.parentElement.style.background='transparent';">`;
-        } else if (imgData !== '') {
-            contenidoVisual = `<span class="emoji-articulo" style="font-size: 3rem;">${escapeHtml(imgData)}</span>`;
-        } else {
-            contenidoVisual = `<span class="emoji-articulo" style="font-size: 3rem;">📦</span>`;
+        // Mosaico "+N más" para móvil
+        let mosaicoHtml = '';
+        if (hayMas) {
+            mosaicoHtml = `
+                <article class="inventario-categoria-mosaico" data-categoria="${escapeHtml(cat)}" tabindex="0" role="button" aria-label="Ver ${itemsOcultos.length} artículos más de ${escapeHtml(cat)}">
+                    <span class="mosaico-contenido">+${itemsOcultos.length} más</span>
+                </article>
+            `;
         }
 
-        // Clase para badge de ubicación (estilo)
-        const ubicacionClass = ubicacion.toLowerCase().includes('calle 3') ? 'calle3' : 'central';
-
-        tarjetas += `
-            <article class="inventario-card" data-id="${item.id}">
-                <div class="inventario-card-image-wrapper">
-                    ${contenidoVisual}
-                </div>
-                <div class="inventario-card-content">
-                    <h3 class="inventario-card-name">${escapeHtml(item.articulo)}</h3>
-                    <span class="inventario-card-category">${escapeHtml(item.categoriaID || '—')}</span>
-                    <div class="inventario-card-stock-row">
-                        <span class="inventario-card-stock ${stockClase}">${stock} ${escapeHtml(item.unidadMedida || 'unidades')}</span>
-                        <span class="inventario-card-location ${ubicacionClass}">${escapeHtml(ubicacion)}</span>
+        html += `
+            <section class="inventario-categoria-seccion" data-categoria="${escapeHtml(cat)}">
+                <header class="inventario-categoria-header" role="heading" aria-level="2">
+                    <div class="inventario-categoria-titulo">
+                        <span class="categoria-nombre">${escapeHtml(cat)}</span>
+                        <span class="categoria-contador">${totalEnCat} artículo${totalEnCat !== 1 ? 's' : ''}</span>
+                        <div class="categoria-badges">${badgesHtml}</div>
                     </div>
+                    ${hayMas ? `
+                        <button type="button" class="inventario-categoria-toggle" data-categoria="${escapeHtml(cat)}" aria-expanded="${categoriaExpandida}" aria-controls="grid-${escapeHtml(cat)}">
+                            <span class="toggle-texto">${categoriaExpandida ? 'Contraer' : `Ver todos (${itemsOcultos.length})`}</span>
+                            <svg class="toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                        </button>
+                    ` : ''}
+                </header>
+                <div class="inventario-categoria-grid" id="grid-${escapeHtml(cat)}" role="list" style="${!categoriaExpandida && hayMas ? 'max-height: 0; overflow: hidden;' : ''}" aria-hidden="${!categoriaExpandida && hayMas}">
+                    ${tarjetasHtml}
+                    ${categoriaExpandida ? tarjetasOcultasHtml : ''}
+                    ${mosaicoHtml}
                 </div>
-            </article>
+            </section>
         `;
     });
 
-    contenedor.innerHTML = `<div class="inventario-cards-grid">${tarjetas}</div>`;
+    html += '</div>';
+    contenedor.innerHTML = html;
 
-    // Click en tarjeta completa -> abrir modal detalle
+    // Actualizar contador global
+    const contadorEl = document.getElementById('contadorMostrados');
+    if (contadorEl) contadorEl.textContent = totalMostrados;
+
+    // Event listeners para expandir/contraer
+    contenedor.querySelectorAll('.inventario-categoria-toggle').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const cat = this.dataset.categoria;
+            const grid = document.getElementById(`grid-${cat}`);
+            const isExpanded = this.getAttribute('aria-expanded') === 'true';
+            toggleCategoria(cat, grid, this, !isExpanded);
+        });
+    });
+
+    // Event listener para mosaico "+N más" (mobile)
+    contenedor.querySelectorAll('.inventario-categoria-mosaico').forEach(mosaico => {
+        mosaico.addEventListener('click', function() {
+            const cat = this.dataset.categoria;
+            const btn = contenedor.querySelector(`.inventario-categoria-toggle[data-categoria="${cat}"]`);
+            if (btn) btn.click();
+        });
+        mosaico.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                this.click();
+            }
+        });
+    });
+
+    // Click en tarjeta -> abrir modal detalle
     contenedor.querySelectorAll('.inventario-card').forEach(card => {
         card.addEventListener('click', function(e) {
             const id = this.dataset.id;
             if (id) abrirModalDetalleArticulo(id);
         });
     });
+}
+
+/**
+ * Renderiza una tarjeta individual para la vista agrupada (incluye badges de stock)
+ */
+function renderizarTarjetaAgrupada(item) {
+    const stock = obtenerStock(item);
+    const stockClase = _obtenerClaseStock(stock, item);
+    const ubicacion = (item.ubicacion || 'Central').trim() || 'Central';
+
+    // Badge de stock para la tarjeta
+    let stockBadgeHtml = '';
+    if (stock === 0) {
+        stockBadgeHtml = `<span class="badge-stock badge-sin-stock">Sin stock</span>`;
+    } else {
+        const min = (item.stockMinimo && item.stockMinimo > 0) ? item.stockMinimo : 5;
+        if (stock <= min) {
+            stockBadgeHtml = `<span class="badge-stock badge-stock-bajo">Stock bajo</span>`;
+        }
+    }
+
+    // Imagen/emoji del artículo
+    const imgData = (item.imagen || '').trim();
+    let contenidoVisual = '';
+
+    function esUrlImagenSegura(url) {
+        return url.startsWith('https://') || url.startsWith('http://') || url.startsWith('data:image/');
+    }
+
+    if (imgData.startsWith('img/')) {
+        const urlGitHub = `https://raw.githubusercontent.com/comprassuministros2-ship-it/InventarioPro/main/${imgData}`;
+        if (esUrlImagenSegura(urlGitHub)) {
+            contenidoVisual = `<img src="${escapeHtml(urlGitHub)}" alt="${escapeHtml(item.articulo)}" loading="lazy">`;
+        }
+    } else if (esUrlImagenSegura(imgData)) {
+        contenidoVisual = `<img src="${escapeHtml(imgData)}" alt="${escapeHtml(item.articulo)}" loading="lazy" onerror="this.style.display='none'; this.parentElement.style.background='transparent';">`;
+    } else if (imgData !== '') {
+        contenidoVisual = `<span class="emoji-articulo" style="font-size: 3rem;">${escapeHtml(imgData)}</span>`;
+    } else {
+        contenidoVisual = `<span class="emoji-articulo" style="font-size: 3rem;">📦</span>`;
+    }
+
+    const ubicacionClass = ubicacion.toLowerCase().includes('calle 3') ? 'calle3' : 'central';
+
+    return `
+        <article class="inventario-card" data-id="${item.id}" role="listitem">
+            <div class="inventario-card-image-wrapper">
+                ${contenidoVisual}
+                ${stockBadgeHtml}
+            </div>
+            <div class="inventario-card-content">
+                <h3 class="inventario-card-name">${escapeHtml(item.articulo)}</h3>
+                <span class="inventario-card-category">${escapeHtml(item.categoriaID || '—')}</span>
+                <div class="inventario-card-stock-row">
+                    <span class="inventario-card-stock ${stockClase}">${stock} ${escapeHtml(item.unidadMedida || 'unidades')}</span>
+                    <span class="inventario-card-location ${ubicacionClass}">${escapeHtml(ubicacion)}</span>
+                </div>
+            </div>
+        </article>
+    `;
+}
+
+/**
+ * Alterna la expansión/contracción de una categoría con animación suave
+ */
+function toggleCategoria(cat, grid, btn, expandir) {
+    const itemsOcultos = grid.querySelectorAll('.inventario-card:not([style*="display: none"])'); // Todos los que no están ocultos manualmente
+    // En realidad necesitamos los items que están en el HTML pero ocultos por max-height
+    const allCards = grid.querySelectorAll('.inventario-card');
+    const initialCount = 5;
+    const hiddenCards = Array.from(allCards).slice(initialCount);
+
+    if (expandir) {
+        // Expandir: mostrar items ocultos
+        grid.style.maxHeight = grid.scrollHeight + 'px';
+        // Forzar reflow
+        grid.offsetHeight;
+        grid.style.maxHeight = 'none';
+        grid.style.overflow = 'visible';
+        grid.setAttribute('aria-hidden', 'false');
+        btn.setAttribute('aria-expanded', 'true');
+        btn.querySelector('.toggle-texto').textContent = 'Contraer';
+        btn.querySelector('.toggle-icon').style.transform = 'rotate(180deg)';
+
+        // Actualizar sessionStorage
+        setExpandedCategory(cat, true);
+    } else {
+        // Contraer: animar a 0
+        grid.style.maxHeight = grid.scrollHeight + 'px';
+        grid.offsetHeight;
+        grid.style.maxHeight = '0';
+        grid.style.overflow = 'hidden';
+        // Esperar a que termine la transición
+        setTimeout(() => {
+            if (btn.getAttribute('aria-expanded') === 'false') {
+                grid.setAttribute('aria-hidden', 'true');
+            }
+        }, 300);
+        btn.setAttribute('aria-expanded', 'false');
+        btn.querySelector('.toggle-texto').textContent = `Ver todos (${hiddenCards.length})`;
+        btn.querySelector('.toggle-icon').style.transform = 'rotate(0deg)';
+
+        // Actualizar sessionStorage
+        setExpandedCategory(cat, false);
+    }
+
+    // Actualizar contador global "Mostrando X de N"
+    actualizarContadorGlobal();
+}
+
+/**
+ * Guarda/quita categoría expandida en sessionStorage
+ */
+function setExpandedCategory(cat, expandir) {
+    let expanded = {};
+    try {
+        const stored = sessionStorage.getItem(STORAGE_EXPANDED_CATEGORIES);
+        if (stored) expanded = JSON.parse(stored);
+    } catch (e) {}
+    if (expandir) {
+        expanded[cat] = true;
+    } else {
+        delete expanded[cat];
+    }
+    try {
+        sessionStorage.setItem(STORAGE_EXPANDED_CATEGORIES, JSON.stringify(expanded));
+    } catch (e) {}
+}
+
+/**
+ * Limpia el sessionStorage de categorías expandidas (al cambiar búsqueda/filtro)
+ */
+function limpiarExpandedCategories() {
+    try {
+        sessionStorage.removeItem(STORAGE_EXPANDED_CATEGORIES);
+    } catch (e) {}
+}
+
+/**
+ * Actualiza el contador "Mostrando X de N"
+ */
+function actualizarContadorGlobal() {
+    const contenedor = document.getElementById('contenedorInventario');
+    if (!contenedor) return;
+
+    const visibleCards = contenedor.querySelectorAll('.inventario-card:not([hidden])');
+    const contadorEl = document.getElementById('contadorMostrados');
+    const totalEl = contenedor.querySelector('.inventario-progress-bar');
+    if (contadorEl && totalEl) {
+        // El total está en el texto original
+        const match = totalEl.textContent.match(/de (\d+) artículos/);
+        const total = match ? parseInt(match[1], 10) : visibleCards.length;
+        contadorEl.textContent = visibleCards.length;
+    }
 }
 
 // -------------------------------------------------------------------------
@@ -1047,6 +1324,8 @@ function configurarBuscador() {
         clearTimeout(timeoutBusqueda);
         timeoutBusqueda = setTimeout(() => {
             const valor = input.value;
+            // Limpiar estado expandido al cambiar búsqueda
+            limpiarExpandedCategories();
             const resultados = aplicarFiltro(filtrarArticulos(valor));
             renderizarArticulos(resultados);
         }, 300);
@@ -1064,6 +1343,8 @@ function configurarBuscadorGlobal() {
             const paginaActiva = document.querySelector('.pagina.activa')?.id?.replace('pagina-', '') || 'inventario';
 
             if (paginaActiva === 'inventario' || paginaActiva === 'calle3') {
+                // Limpiar estado expandido al cambiar búsqueda global
+                if (paginaActiva === 'inventario') limpiarExpandedCategories();
                 const resultados = aplicarFiltro(filtrarArticulos(termino));
                 renderizarArticulos(resultados);
                 // Sincronizar input local si existe
@@ -1137,6 +1418,8 @@ function renderizarSelectCategorias() {
     if (!select.dataset.listener) {
         select.addEventListener('change', () => {
             filtroActivo = select.value;
+            // Limpiar estado expandido al cambiar filtro de categoría
+            limpiarExpandedCategories();
             const resultados = aplicarFiltro(articulos);
             renderizarArticulos(resultados);
         });
