@@ -966,6 +966,13 @@ body {
     pointer-events: none;
 }
 
+/* Fix: evitar pseudo-elementos fantasma (ej. "+") en el ícono de búsqueda de dirección */
+.buscador-articulo-group:first-of-type .icono-lupa::before,
+.buscador-articulo-group:first-of-type .icono-lupa::after {
+    content: none !important;
+    display: none !important;
+}
+
 .dropdown-lista {
     position: absolute;
     top: calc(100% + 4px);
