@@ -3631,10 +3631,31 @@ function autocompletarDirectorPorDireccion(direccion) {
     const directorInput = document.getElementById('directorPedido');
     if (!directorInput) return;
 
-    // Buscar el pedido más reciente con esa misma dirección
+    // Normalizar y expandir abreviaturas comunes para match fuzzy
+    const expandirAbreviaturas = (txt) => {
+        let t = normalizarTexto(txt);
+        // Reemplazar abreviaturas comunes
+        t = t.replace(/\bdp\b/g, 'dir prov');
+        t = t.replace(/\bdir\b/g, 'direccion');
+        t = t.replace(/\bprov\b/g, 'provincia');
+        t = t.replace(/\bsubsec\b/g, 'subsecretaria');
+        t = t.replace(/\bsec\b/g, 'secretaria');
+        t = t.replace(/\bdept\b/g, 'departamento');
+        t = t.replace(/\badmin\b/g, 'administracion');
+        t = t.replace(/\bcoord\b/g, 'coordinacion');
+        t = t.replace(/\bjef\b/g, 'jefatura');
+        t = t.replace(/\bdir\.?\s*prov\.?/g, 'dir prov');
+        t = t.replace(/\bdir\.?\s*gral\.?/g, 'dir gral');
+        t = t.replace(/\bgral\.?/g, 'general');
+        return t;
+    };
+
+    const dirBuscada = expandirAbreviaturas(direccion);
+
+    // Buscar el pedido más reciente con esa misma dirección (match fuzzy)
     const pedidoConDireccion = [...pedidosCache]
         .sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0))
-        .find(p => p.direccion && normalizarTexto(p.direccion) === normalizarTexto(direccion));
+        .find(p => p.direccion && expandirAbreviaturas(p.direccion) === dirBuscada);
 
     if (pedidoConDireccion && pedidoConDireccion.director) {
         directorInput.value = pedidoConDireccion.director;
