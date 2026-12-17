@@ -1492,7 +1492,7 @@ body {
 .categoria-nombre {
     font-weight: 700;
     font-size: 1rem;
-    color: var(--text);
+    color: #ffffff;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
