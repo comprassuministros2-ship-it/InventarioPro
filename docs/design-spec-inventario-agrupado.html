@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Design Spec — Inventario Agrupado por Categoría</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* === COLOR TOKENS (Light) === */
+  --bg: #fafafa;
+  --bg-card: #ffffff;
+  --bg-header: #f8fafc;
+  --bg-input: #f1f5f9;
+  --bg-accent-soft: #eff6ff;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text: #1e293b;
+  --text-muted: #64748b;
+  --text-inverse: #ffffff;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-light: #dbeafe;
+  --accent-soft: #eff6ff;
+  --success: #15803d;
+  --warning: #b45309;
+  --danger: #b91c1c;
+  --danger-bg: #fef2f2;
+  --warning-bg: #fffbeb;
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.05);
+  --shadow-md: 0 4px 12px rgba(0,0,0,0.08);
+  --shadow-lg: 0 8px 24px rgba(0,0,0,0.1);
+  --radius: 12px;
+  --radius-sm: 8px;
+  --radius-xl: 16px;
+  --radius-pill: 999px;
+
+  /* === TYPE TOKENS === */
+  --font-display: 'Space Grotesk', system-ui, sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+
+  --fs-xs: 0.65rem;    /* 10.4px - badges, labels */
+  --fs-sm: 0.75rem;    /* 12px - categories, counters */
+  --fs-base: 0.875rem; /* 14px - body */
+  --fs-md: 1rem;       /* 16px - card titles */
+  --fs-lg: 1.125rem;   /* 18px - section headers */
+  --fs-xl: 1.5rem;     /* 24px - page title */
+  --fs-2xl: 2rem;      /* 32px - hero */
+
+  --lh-tight: 1.2;
+  --lh-normal: 1.5;
+  --lh-relaxed: 1.6;
+
+  /* === SPACING === */
+  --space-1: 0.25rem;  /* 4px */
+  --space-2: 0.5rem;   /* 8px */
+  --space-3: 0.75rem;  /* 12px */
+  --space-4: 1rem;     /* 16px */
+  --space-5: 1.25rem;  /* 20px */
+  --space-6: 1.5rem;   /* 24px */
+  --space-8: 2rem;     /* 32px */
+  --space-10: 2.5rem;  /* 40px */
+  --space-12: 3rem;    /* 48px */
+
+  /* === Z-INDEX === */
+  --z-sticky: 10;
+  --z-dropdown: 50;
+  --z-modal: 100;
+  --z-toast: 200;
+}
+
+/* === DARK MODE TOKENS === */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f172a;
+    --bg-card: #1e293b;
+    --bg-header: #1e293b;
+    --bg-input: #334155;
+    --bg-accent-soft: rgba(59,130,246,0.12);
+    --border: #334155;
+    --border-strong: #475569;
+    --text: #f1f5f9;
+    --text-muted: #94a3b8;
+    --text-inverse: #0f172a;
+    --accent: #60a5fa;
+    --accent-hover: #93c5fd;
+    --accent-light: rgba(59,130,246,0.2);
+    --accent-soft: rgba(59,130,246,0.12);
+    --success: #4ade80;
+    --warning: #fbbf24;
+    --danger: #f87171;
+    --danger-bg: #7f1d1d;
+    --warning-bg: #78350f;
+    --shadow-sm: 0 1px 2px rgba(0,0,0,0.3);
+    --shadow-md: 0 4px 12px rgba(0,0,0,0.4);
+    --shadow-lg: 0 8px 24px rgba(0,0,0,0.5);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f172a;
+  --bg-card: #1e293b;
+  --bg-header: #1e293b;
+  --bg-input: #334155;
+  --bg-accent-soft: rgba(59,130,246,0.12);
+  --border: #334155;
+  --border-strong: #475569;
+  --text: #f1f5f9;
+  --text-muted: #94a3b8;
+  --text-inverse: #0f172a;
+  --accent: #60a5fa;
+  --accent-hover: #93c5fd;
+  --accent-light: rgba(59,130,246,0.2);
+  --accent-soft: rgba(59,130,246,0.12);
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --danger: #f87171;
+  --danger-bg: #7f1d1d;
+  --warning-bg: #78350f;
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.3);
+  --shadow-md: 0 4px 12px rgba(0,0,0,0.4);
+  --shadow-lg: 0 8px 24px rgba(0,0,0,0.5);
+  color-scheme: dark;
+}
+
+/* === RESET & BASE === */
+*, *::before, *::after { box-sizing: border-box; }
+html { font-size: 16px; -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: var(--fs-base);
+  line-height: var(--lh-normal);
+  -webkit-font-smoothing: antialiased;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: var(--space-6);
+}
+h1, h2, h3, h4 { font-family: var(--font-display); font-weight: 700; line-height: var(--lh-tight); margin: 0 0 var(--space-3); }
+h1 { font-size: var(--fs-2xl); }
+h2 { font-size: var(--fs-xl); }
+h3 { font-size: var(--fs-lg); }
+h4 { font-size: var(--fs-md); }
+p { margin: 0 0 var(--space-4); }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code, pre { font-family: var(--font-mono); font-size: 0.875em; }
+code { background: var(--bg-input); padding: 0.125em 0.375em; border-radius: 4px; }
+pre { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-4); overflow-x: auto; }
+pre code { background: none; padding: 0; }
+img { max-width: 100%; height: auto; display: block; }
+ul, ol { padding-left: var(--space-6); margin: 0 0 var(--space-4); }
+li { margin-bottom: var(--space-2); }
+table { width: 100%; border-collapse: collapse; margin: var(--space-4) 0; font-size: var(--fs-sm); }
+th, td { padding: var(--space-3) var(--space-4); border: 1px solid var(--border); text-align: left; }
+th { background: var(--bg-header); font-family: var(--font-display); font-weight: 600; }
+tr:nth-child(even) td { background: var(--bg-input); }
+hr { border: none; border-top: 1px solid var(--border); margin: var(--space-8) 0; }
+
+/* === LAYOUT === */
+.container { max-width: 1100px; margin: 0 auto; }
+.section { margin-bottom: var(--space-12); }
+.section-title { display: flex; align-items: center; gap: var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border); margin-bottom: var(--space-6); }
+.section-title::before { content: ""; width: 4px; height: 24px; background: var(--accent); border-radius: 2px; }
+
+/* === TOKEN DISPLAY === */
+.token-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-4); }
+.token-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-4); transition: box-shadow 0.2s, transform 0.2s; }
+.token-card:hover { box-shadow: var(--shadow-md); transform: translateY(-2px); }
+.token-name { font-family: var(--font-mono); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: var(--space-2); }
+.token-value { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 700; color: var(--text); }
+.token-swatch { width: 100%; height: 48px; border-radius: var(--radius-sm); margin-top: var(--space-3); border: 1px solid var(--border); }
+
+/* === COMPONENT PREVIEW === */
+.component { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-6); margin-bottom: var(--space-6); }
+.component h4 { display: flex; align-items: center; gap: var(--space-3); font-size: var(--fs-md); margin-bottom: var(--space-4); }
+.component h4::before { content: ""; width: 8px; height: 8px; background: var(--accent); border-radius: 2px; }
+.component-desc { color: var(--text-muted); font-size: var(--fs-sm); margin-bottom: var(--space-4); }
+.preview-wrapper { border: 1px dashed var(--border); border-radius: var(--radius-sm); padding: var(--space-4); background: var(--bg); min-height: 80px; }
+.preview-label { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted); text-align: center; padding: var(--space-4); }
+
+/* === COMPONENT SPECIFIC STYLES (mirroring actual implementation) === */
+.spec-category-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-4); background: var(--bg-header); border-bottom: 1px solid var(--border); flex-wrap: wrap; position: sticky; top: 0; z-index: var(--z-sticky); }
+.spec-category-title { display: flex; align-items: center; gap: var(--space-3); flex: 1; min-width: 0; flex-wrap: wrap; }
+.spec-category-name { font-weight: 700; font-size: var(--fs-md); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spec-category-count { font-size: var(--fs-sm); color: var(--text-muted); background: var(--bg-input); padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.spec-badges { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.spec-badge { font-size: var(--fs-xs); font-weight: 700; padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); text-transform: uppercase; letter-spacing: 0.3px; white-space: nowrap; }
+.spec-badge-danger { background: var(--danger-bg); color: var(--danger); border: 1px solid #fecaca; }
+.spec-badge-warning { background: var(--warning-bg); color: var(--warning); border: 1px solid #fde68a; }
+@media (prefers-color-scheme: dark) {
+  .spec-badge-danger { background: #7f1d1d; color: #fca5a5; border-color: #991b1b; }
+  .spec-badge-warning { background: #78350f; color: #fde047; border-color: #854d0e; }
+}
+.spec-toggle { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--bg-accent-soft); color: var(--accent); border: 1px solid var(--accent); border-radius: var(--radius); font-size: var(--fs-sm); font-weight: 600; cursor: pointer; transition: all 0.2s; min-height: 40px; white-space: nowrap; }
+.spec-toggle:hover { background: var(--accent); color: var(--text-inverse); }
+.spec-toggle .toggle-icon { width: 16px; height: 16px; transition: transform 0.2s; }
+.spec-toggle[aria-expanded="true"] .toggle-icon { transform: rotate(180deg); }
+
+.spec-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--space-4); padding: var(--space-4); transition: max-height 0.3s ease, opacity 0.2s ease; overflow: hidden; }
+.spec-grid[aria-hidden="true"] { max-height: 0; opacity: 0; padding-top: 0; padding-bottom: 0; }
+
+.spec-card { background: #ffffff; border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); overflow: hidden; display: flex; flex-direction: column; height: 100%; transition: box-shadow 0.2s, transform 0.2s; cursor: pointer; }
+@media (prefers-color-scheme: dark) { .spec-card { background: var(--bg-card); } }
+.spec-card:hover { box-shadow: var(--shadow-md); transform: translateY(-2px); }
+.spec-card-image { position: relative; display: flex; align-items: center; justify-content: center; max-height: 140px; background: transparent; overflow: visible; padding: var(--space-4); }
+.spec-card-badge { position: absolute; top: var(--space-3); right: var(--space-3); font-size: var(--fs-xs); font-weight: 700; padding: var(--space-1) var(--space-2); border-radius: var(--radius-pill); text-transform: uppercase; letter-spacing: 0.3px; z-index: 2; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+.spec-card-badge-danger { background: var(--danger); color: white; }
+.spec-card-badge-warning { background: var(--warning); color: white; }
+.spec-card-content { padding: 0 var(--space-4) var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); flex: 1; }
+.spec-card-name { font-weight: 700; font-size: var(--fs-sm); color: var(--text); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; min-height: 2.7em; }
+.spec-card-category { font-size: var(--fs-xs); color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spec-card-stock-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding-top: var(--space-1); margin-top: auto; }
+.spec-card-stock { font-size: 1.25rem; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.spec-card-stock.ok { color: var(--success); }
+.spec-card-stock.low { color: var(--warning); }
+.spec-card-stock.critical { color: #c2410c; }
+.spec-card-stock.zero { color: var(--danger); }
+.spec-card-location { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--text-muted); background: var(--bg-input); padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); white-space: nowrap; flex-shrink: 0; }
+
+.spec-mosaic { display: none; grid-column: span 1; background: linear-gradient(135deg, var(--bg-accent-soft) 0%, var(--accent-light) 100%); border: 2px dashed var(--accent); border-radius: var(--radius); min-height: 100px; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s; text-align: center; padding: var(--space-4); }
+.spec-mosaic:hover { background: var(--accent); border-style: solid; }
+.spec-mosaic-content { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); color: var(--accent); font-weight: 700; }
+.spec-mosaic-content::before { content: '+'; font-size: 2.5rem; line-height: 1; }
+.spec-mosaic-content span { font-size: var(--fs-sm); }
+
+.spec-progress { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) var(--space-4); background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); font-size: var(--fs-sm); color: var(--text-muted); font-weight: 500; flex-wrap: wrap; }
+.spec-progress strong { color: var(--accent); font-variant-numeric: tabular-nums; font-family: var(--font-display); }
+
+/* === RESPONSIVE PREVIEW NOTES === */
+.responsive-table { overflow-x: auto; }
+.responsive-table table { min-width: 600px; }
+.breakpoint-badge { display: inline-block; font-size: var(--fs-xs); font-weight: 700; padding: var(--space-1) var(--space-2); border-radius: var(--radius-pill); background: var(--bg-accent-soft); color: var(--accent); margin-right: var(--space-2); margin-bottom: var(--space-2); }
+
+/* === FOOTER === */
+.footer { margin-top: var(--space-12); padding-top: var(--space-8); border-top: 1px solid var(--border); text-align: center; color: var(--text-muted); font-size: var(--fs-sm); }
+</style>
+</head>
+<body>
+<div class="container">
+  <header style="margin-bottom: var(--space-10);">
+    <h1>Design Spec — Inventario Agrupado por Categoría</h1>
+    <p style="color: var(--text-muted); font-size: var(--fs-lg); max-width: 70ch;">Especificación visual y librería de componentes para la nueva vista de Inventario General agrupada por categoría (InventarioPro V4). Incluye tokens, tipografía, componentes, responsive breakpoints y dark mode.</p>
+  </header>
+
+  <!-- 1. COLOR TOKENS -->
+  <section class="section" id="colors">
+    <h2 class="section-title">1. Paleta de Colores (Tokens)</h2>
+    <p style="margin-bottom: var(--space-6); color: var(--text-muted);">Todos los colores definidos como tokens CSS en <code>:root</code>. Light en <code>:root</code> base; Dark en <code>@media (prefers-color-scheme: dark)</code> y <code>[data-theme="dark"]</code>. Cada token tiene su <code>color-scheme: dark</code> en modo oscuro para controles nativos.</p>
+
+    <h3 style="margin-top: var(--space-6);">Semantic Tokens</h3>
+    <div class="token-grid">
+      <div class="token-card"><div class="token-name">--bg</div><div class="token-value">Background principal</div><div class="token-swatch" style="background: var(--bg);"></div></div>
+      <div class="token-card"><div class="token-name">--bg-card</div><div class="token-value">Tarjetas / superficies</div><div class="token-swatch" style="background: var(--bg-card);"></div></div>
+      <div class="token-card"><div class="token-name">--bg-header</div><div class="token-value">Headers sticky</div><div class="token-swatch" style="background: var(--bg-header);"></div></div>
+      <div class="token-card"><div class="token-name">--bg-input</div><div class="token-value">Inputs / badges neutros</div><div class="token-swatch" style="background: var(--bg-input);"></div></div>
+      <div class="token-card"><div class="token-name">--bg-accent-soft</div><div class="token-value">Hover/focus acento</div><div class="token-swatch" style="background: var(--bg-accent-soft);"></div></div>
+      <div class="token-card"><div class="token-name">--border</div><div class="token-value">Bordes sutiles</div><div class="token-swatch" style="background: var(--border);"></div></div>
+      <div class="token-card"><div class="token-name">--text</div><div class="token-value">Texto principal</div><div class="token-swatch" style="background: var(--text);"></div></div>
+      <div class="token-card"><div class="token-name">--text-muted</div><div class="token-value">Texto secundario</div><div class="token-swatch" style="background: var(--text-muted);"></div></div>
+      <div class="token-card"><div class="token-name">--accent</div><div class="token-value">Acción principal</div><div class="token-swatch" style="background: var(--accent);"></div></div>
+      <div class="token-card"><div class="token-name">--success</div><div class="token-value">Stock OK</div><div class="token-swatch" style="background: var(--success);"></div></div>
+      <div class="token-card"><div class="token-name">--warning</div><div class="token-value">Stock bajo</div><div class="token-swatch" style="background: var(--warning);"></div></div>
+      <div class="token-card"><div class="token-name">--danger</div><div class="token-value">Sin stock / crítico</div><div class="token-swatch" style="background: var(--danger);"></div></div>
+    </div>
+
+    <h3 style="margin-top: var(--space-8);">Alias de estado (usados en componentes)</h3>
+    <div class="token-grid">
+      <div class="token-card"><div class="token-name">.stock-ok</div><div class="token-value">var(--success) #15803d</div><div class="token-swatch" style="background: var(--success);"></div></div>
+      <div class="token-card"><div class="token-name">.stock-bajo</div><div class="token-value">var(--warning) #b45309</div><div class="token-swatch" style="background: var(--warning);"></div></div>
+      <div class="token-card"><div class="token-name">.stock-critico</div><div class="token-value">#c2410c</div><div class="token-swatch" style="background: #c2410c;"></div></div>
+      <div class="token-card"><div class="token-name">.stock-cero</div><div class="token-value">var(--danger) #b91c1c</div><div class="token-swatch" style="background: var(--danger);"></div></div>
+      <div class="token-card"><div class="token-name">.badge-sin-stock</div><div class="token-value">bg: var(--danger-bg) / fg: var(--danger)</div><div class="token-swatch" style="background: var(--danger-bg); border: 1px solid var(--danger);"></div></div>
+      <div class="token-card"><div class="token-name">.badge-stock-bajo</div><div class="token-value">bg: var(--warning-bg) / fg: var(--warning)</div><div class="token-swatch" style="background: var(--warning-bg); border: 1px solid var(--warning);"></div></div>
+    </div>
+  </section>
+
+  <!-- 2. TIPOGRAFÍA -->
+  <section class="section" id="typography">
+    <h2 class="section-title">2. Tipografía</h2>
+    <div class="token-grid">
+      <div class="token-card"><div class="token-name">Display</div><div class="token-value">Space Grotesk</div><div class="token-swatch" style="background: var(--bg-input); display: flex; align-items: center; justify-content: center; font-family: var(--font-display); font-weight: 700; color: var(--text);">Space Grotesk 700</div></div>
+      <div class="token-card"><div class="token-name">Body</div><div class="token-value">Inter</div><div class="token-swatch" style="background: var(--bg-input); display: flex; align-items: center; justify-content: center; font-family: var(--font-body); color: var(--text);">Inter 400/500/600/700/800</div></div>
+      <div class="token-card"><div class="token-name">Mono</div><div class="token-value">JetBrains Mono</div><div class="token-swatch" style="background: var(--bg-input); display: flex; align-items: center; justify-content: center; font-family: var(--font-mono); color: var(--text);">JetBrains Mono</div></div>
+    </div>
+
+    <h3 style="margin-top: var(--space-6);">Escala tipográfica</h3>
+    <table>
+      <thead><tr><th>Token</th><th>Valor</th><th>Uso</th><th>Line-height</th></tr></thead>
+      <tbody>
+        <tr><td><code>--fs-xs</code></td><td>0.65rem (10.4px)</td><td>Badges, etiquetas, contadores pequeños</td><td>1.2</td></tr>
+        <tr><td><code>--fs-sm</code></td><td>0.75rem (12px)</td><td>Categorías, contadores, botones toggle</td><td>1.3</td></tr>
+        <tr><td><code>--fs-base</code></td><td>0.875rem (14px)</td><td>Body text, inputs, barra progreso</td><td>1.5</td></tr>
+        <tr><td><code>--fs-md</code></td><td>1rem (16px)</td><td>Títulos de tarjetas, nombres de categoría</td><td>1.35</td></tr>
+        <tr><td><code>--fs-lg</code></td><td>1.125rem (18px)</td><td>Headers de sección</td><td>1.3</td></tr>
+        <tr><td><code>--fs-xl</code></td><td>1.5rem (24px)</td><td>Título de página</td><td>1.2</td></tr>
+        <tr><td><code>--fs-2xl</code></td><td>2rem (32px)</td><td>Hero / landing</td><td>1.15</td></tr>
+      </tbody>
+    </table>
+    <p style="color: var(--text-muted); font-size: var(--fs-sm);"><strong>Reglas:</strong> Headings con <code>text-wrap: balance</code>. Labels uppercase con <code>letter-spacing: 0.03–0.05em</code>. Números tabulares con <code>font-variant-numeric: tabular-nums</code>.</p>
+  </section>
+
+  <!-- 3. ESPACIADO & LAYOUT -->
+  <section class="section" id="spacing">
+    <h2 class="section-title">3. Espaciado & Layout</h2>
+    <div class="token-grid">
+      <div class="token-card"><div class="token-name">--space-1</div><div class="token-value">4px</div><div class="token-swatch" style="background: var(--bg-input); display: flex; align-items: center; justify-content: center; font-family: var(--font-mono);">4px</div></div>
+      <div class="token-card"><div class="token-name">--space-2</div><div class="token-value">8px</div><div class="token-swatch" style="background: var(--bg-input); display: flex; align-items: center; justify-content: center; font-family: var(--font-mono);">8px</div></div>
+      <div class="token-card"><div class="token-name">--space-3</div><div class="token-value">12px</div><div class="token-swatch" style="background: var(--bg-input); display: flex; align-items: center; justify-content: center; font-family: var(--font-mono);">12px</div></div>
+      <div class="token-card"><div class="token-name">--space-4</div><div class="token-value">16px <em>(base)</em></div><div class="token-swatch" style="background: var(--bg-input); display: flex; align-items: center; justify-content: center; font-family: var(--font-mono);">16px</div></div>
+      <div class="token-card"><div class="token-name">--space-5</div><div class="token-value">20px</div><div class="token-swatch" style="background: var(--bg-input); display: flex; align-items: center; justify-content: center; font-family: var(--font-mono);">20px</div></div>
+      <div class="token-card"><div class="token-name">--space-6</div><div class="token-value">24px</div><div class="token-swatch" style="background: var(--bg-input); display: flex; align-items: center; justify-content: center; font-family: var(--font-mono);">24px</div></div>
+      <div class="token-card"><div class="token-name">--space-8</div><div class="token-value">32px</div><div class="token-swatch" style="background: var(--bg-input); display: flex; align-items: center; justify-content: center; font-family: var(--font-mono);">32px</div></div>
+      <div class="token-card"><div class="token-name">--space-10</div><div class="token-value">40px</div><div class="token-swatch" style="background: var(--bg-input); display: flex; align-items: center; justify-content: center; font-family: var(--font-mono);">40px</div></div>
+      <div class="token-card"><div class="token-name">--space-12</div><div class="token-value">48px</div><div class="token-swatch" style="background: var(--bg-input); display: flex; align-items: center; justify-content: center; font-family: var(--font-mono);">48px</div></div>
+    </div>
+
+    <h3 style="margin-top: var(--space-6);">Gutter responsive</h3>
+    <pre><code>body {
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: var(--space-6);
+}</code></pre>
+    <p style="color: var(--text-muted); font-size: var(--fs-sm);">Limpia barras del sistema en móvil. Usar <code>padding-block</code> en wrappers internos, nunca <code>padding</code> shorthand que anule los lados.</p>
+
+    <h3 style="margin-top: var(--space-6);">Border radius</h3>
+    <div class="token-grid">
+      <div class="token-card"><div class="token-name">--radius-sm</div><div class="token-value">8px</div><div class="token-swatch" style="background: var(--bg-input); display: flex; align-items: center; justify-content: center; border-radius: 8px; font-family: var(--font-mono);">8px</div></div>
+      <div class="token-card"><div class="token-name">--radius</div><div class="token-value">12px <em>(default)</em></div><div class="token-swatch" style="background: var(--bg-input); display: flex; align-items: center; justify-content: center; border-radius: 12px; font-family: var(--font-mono);">12px</div></div>
+      <div class="token-card"><div class="token-name">--radius-xl</div><div class="token-value">16px</div><div class="token-swatch" style="background: var(--bg-input); display: flex; align-items: center; justify-content: center; border-radius: 16px; font-family: var(--font-mono);">16px</div></div>
+      <div class="token-card"><div class="token-name">--radius-pill</div><div class="token-value">999px</div><div class="token-swatch" style="background: var(--bg-input); display: flex; align-items: center; justify-content: center; border-radius: 999px; font-family: var(--font-mono);">999px</div></div>
+    </div>
+  </section>
+
+  <!-- 4. COMPONENTES -->
+  <section class="section" id="components">
+    <h2 class="section-title">4. Componentes</h2>
+
+    <!-- Progress Bar -->
+    <div class="component">
+      <h4>Barra de Progreso Global <code>.inventario-progress-bar</code></h4>
+      <p class="component-desc">Muestra "Mostrando X de N artículos". Se actualiza en tiempo real al filtrar/expandir. Sticky opcional arriba del todo.</p>
+      <div class="preview-wrapper">
+        <div class="spec-progress" role="status" aria-live="polite">
+          <span>Mostrando <strong id="demo-progress-count">42</strong> de 156 artículos</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Category Header -->
+    <div class="component">
+      <h4>Header de Categoría <code>.inventario-categoria-header</code> (Sticky)</h4>
+      <p class="component-desc">Position: sticky; top: 0; z-index: 10. Contiene: nombre + contador + badges alerta + botón expandir/contraer. Fondo <code>var(--bg-header)</code> con borde inferior.</p>
+      <div class="preview-wrapper">
+        <header class="spec-category-header">
+          <div class="spec-category-title">
+            <span class="spec-category-name">Escritorio y Oficinistas</span>
+            <span class="spec-category-count">12 artículos</span>
+            <div class="spec-badges">
+              <span class="spec-badge spec-badge-danger">3 sin stock</span>
+              <span class="spec-badge spec-badge-warning">5 stock bajo</span>
+            </div>
+          </div>
+          <button class="spec-toggle" aria-expanded="false" aria-controls="grid-demo">
+            <span class="toggle-texto">Ver todos (7)</span>
+            <svg class="toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+        </header>
+      </div>
+    </div>
+
+    <!-- Category Grid -->
+    <div class="component">
+      <h4>Grid de Categoría <code>.inventario-categoria-grid</code></h4>
+      <p class="component-desc">Grid CSS nativo. Desktop: 5 columnas fijas. Tablet: auto-fill minmax(240px, 1fr). Mobile (≤768px): 2 columnas. Animación <code>max-height 0.3s ease</code> + <code>opacity 0.2s</code> al expandir/contraer.</p>
+      <div class="preview-wrapper" style="min-height: 300px;">
+        <div class="spec-grid" id="grid-demo" role="list" aria-label="Artículos de Escritorio y Oficinistas">
+          <!-- Card 1 -->
+          <article class="spec-card" role="listitem">
+            <div class="spec-card-image">
+              <span class="spec-card-badge spec-card-badge-danger">Sin stock</span>
+              <span class="emoji-articulo" style="font-size: 3rem;">📄</span>
+            </div>
+            <div class="spec-card-content">
+              <h3 class="spec-card-name">Papel A4 75g</h3>
+              <span class="spec-card-category">Escritorio y Oficinistas</span>
+              <div class="spec-card-stock-row">
+                <span class="spec-card-stock zero">0 unidades</span>
+                <span class="spec-card-location">Central</span>
+              </div>
+            </div>
+          </article>
+          <!-- Card 2 -->
+          <article class="spec-card" role="listitem">
+            <div class="spec-card-image">
+              <span class="spec-card-badge spec-card-badge-warning">Stock bajo</span>
+              <span class="emoji-articulo" style="font-size: 3rem;">🖊️</span>
+            </div>
+            <div class="spec-card-content">
+              <h3 class="spec-card-name">Bolígrafos Azules (caja x12)</h3>
+              <span class="spec-card-category">Escritorio y Oficinistas</span>
+              <div class="spec-card-stock-row">
+                <span class="spec-card-stock low">3 unidades</span>
+                <span class="spec-card-location">Central</span>
+              </div>
+            </div>
+          </article>
+          <!-- Card 3 -->
+          <article class="spec-card" role="listitem">
+            <div class="spec-card-image">
+              <span class="emoji-articulo" style="font-size: 3rem;">📎</span>
+            </div>
+            <div class="spec-card-content">
+              <h3 class="spec-card-name">Clips Metálicos (caja x100)</h3>
+              <span class="spec-card-category">Escritorio y Oficinistas</span>
+              <div class="spec-card-stock-row">
+                <span class="spec-card-stock ok">45 unidades</span>
+                <span class="spec-card-location">Central</span>
+              </div>
+            </div>
+          </article>
+          <!-- Card 4 -->
+          <article class="spec-card" role="listitem">
+            <div class="spec-card-image">
+              <span class="emoji-articulo" style="font-size: 3rem;">🗂️</span>
+            </div>
+            <div class="spec-card-content">
+              <h3 class="spec-card-name">Carpetas Colgantes A4</h3>
+              <span class="spec-category-category">Escritorio y Oficinistas</span>
+              <div class="spec-card-stock-row">
+                <span class="spec-card-stock ok">28 unidades</span>
+                <span class="spec-card-location">Central</span>
+              </div>
+            </div>
+          </article>
+          <!-- Card 5 -->
+          <article class="spec-card" role="listitem">
+            <div class="spec-card-image">
+              <span class="spec-card-badge spec-card-badge-warning">Stock bajo</span>
+              <span class="emoji-articulo" style="font-size: 3rem;">📝</span>
+            </div>
+            <div class="spec-card-content">
+              <h3 class="spec-card-name">Block Notas Adhesivas 75x75mm</h3>
+              <span class="spec-card-category">Escritorio y Oficinistas</span>
+              <div class="spec-card-stock-row">
+                <span class="spec-card-stock low">4 unidades</span>
+                <span class="spec-card-location">Central</span>
+              </div>
+            </div>
+          </article>
+          <!-- Hidden cards (shown when expanded) -->
+          <article class="spec-card" role="listitem" style="display: none;">
+            <div class="spec-card-image"><span class="emoji-articulo" style="font-size: 3rem;">✂️</span></div>
+            <div class="spec-card-content">
+              <h3 class="spec-card-name">Tijeras Oficinas 21cm</h3>
+              <span class="spec-card-category">Escritorio y Oficinistas</span>
+              <div class="spec-card-stock-row">
+                <span class="spec-card-stock ok">12 unidades</span>
+                <span class="spec-card-location">Central</span>
+              </div>
+            </div>
+          </article>
+          <article class="spec-card" role="listitem" style="display: none;">
+            <div class="spec-card-image"><span class="emoji-articulo" style="font-size: 3rem;">📏</span></div>
+            <div class="spec-card-content">
+              <h3 class="spec-card-name">Regla Acrílica 30cm</h3>
+              <span class="spec-card-category">Escritorio y Oficinistas</span>
+              <div class="spec-card-stock-row">
+                <span class="spec-card-stock ok">8 unidades</span>
+                <span class="spec-card-location">Central</span>
+              </div>
+            </div>
+          </article>
+          <!-- Mosaic mobile -->
+          <article class="spec-mosaic" tabindex="0" role="button" aria-label="Ver 7 artículos más de Escritorio y Oficinistas">
+            <div class="spec-mosaic-content"><span>+7 más</span></div>
+          </article>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toggle Button -->
+    <div class="component">
+      <h4>Botón Expandir/Contraer <code>.inventario-categoria-toggle</code></h4>
+      <p class="component-desc">Mínimo 40px desktop / 48px móvil (touch target). Rotación SVG 180° al expandir. Estados: default, hover, focus-visible, aria-expanded.</p>
+      <div class="preview-wrapper" style="display: flex; gap: var(--space-4); flex-wrap: wrap; align-items: center;">
+        <button class="spec-toggle" aria-expanded="false"><span class="toggle-texto">Ver todos (7)</span><svg class="toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button>
+        <button class="spec-toggle" aria-expanded="true"><span class="toggle-texto">Contraer</span><svg class="toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="transform: rotate(180deg);"><path d="M6 9l6 6 6-6"/></svg></button>
+        <button class="spec-toggle" style="background: var(--bg-input); color: var(--text-muted); border-color: var(--border); cursor: not-allowed;" disabled><span class="toggle-texto">Sin más artículos</span><svg class="toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button>
+      </div>
+    </div>
+
+    <!-- Mosaic Mobile -->
+    <div class="component">
+      <h4>Mosaico "+N más" Mobile <code>.inventario-categoria-mosaico</code></h4>
+      <p class="component-desc">Solo visible ≤768px. Ocupa 1 celda en grid de 2 cols. Gradiente acento + borde dashed. Click/focus = expandir categoría. Mínimo 100px alto.</p>
+      <div class="preview-wrapper" style="display: flex; justify-content: center;">
+        <article class="spec-mosaic" style="display: flex; width: 160px;" tabindex="0" role="button" aria-label="Ver 7 artículos más">
+          <div class="spec-mosaic-content"><span>+7 más</span></div>
+        </article>
+      </div>
+    </div>
+
+    <!-- Card Badges -->
+    <div class="component">
+      <h4>Badges en Tarjetas <code>.badge-stock</code></h4>
+      <p class="component-desc">Posicionados absolute en esquina superior derecha del wrapper de imagen. <code>Sin stock</code> (rojo) cuando stock=0. <code>Stock bajo</code> (ámbar) cuando stock>0 y ≤stockMinimo (default 5).</p>
+      <div class="preview-wrapper" style="display: flex; gap: var(--space-4); flex-wrap: wrap;">
+        <div class="spec-card-image" style="width: 140px; height: 140px; position: relative;">
+          <span class="spec-card-badge spec-card-badge-danger">Sin stock</span>
+          <span class="emoji-articulo" style="font-size: 3rem;">📦</span>
+        </div>
+        <div class="spec-card-image" style="width: 140px; height: 140px; position: relative;">
+          <span class="spec-card-badge spec-card-badge-warning">Stock bajo</span>
+          <span class="emoji-articulo" style="font-size: 3rem;">📦</span>
+        </div>
+        <div class="spec-card-image" style="width: 140px; height: 140px; position: relative;">
+          <span class="emoji-articulo" style="font-size: 3rem;">📦</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Empty State -->
+    <div class="component">
+      <h4>Estado Vacío Global</h4>
+      <p class="component-desc">Cuando no hay resultados tras filtrar/buscar. Barra de progreso muestra "0 de 0" + mensaje centrado.</p>
+      <div class="preview-wrapper" style="min-height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: var(--space-3);">
+        <div class="spec-progress" style="width: 100%; max-width: 400px; justify-content: center;">
+          <span>Mostrando <strong>0</strong> de 0 artículos</span>
+        </div>
+        <p style="color: var(--text-muted);">No se encontraron artículos que coincidan con la búsqueda.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. RESPONSIVE BREAKPOINTS -->
+  <section class="section" id="responsive">
+    <h2 class="section-title">5. Responsive Breakpoints</h2>
+
+    <div style="display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-6);">
+      <span class="breakpoint-badge">≤480px</span>
+      <span class="breakpoint-badge">≤768px (Mobile/PDA)</span>
+      <span class="breakpoint-badge">768–1023px (Tablet)</span>
+      <span class="breakpoint-badge">1024–1299px</span>
+      <span class="breakpoint-badge">1300–1599px</span>
+      <span class="breakpoint-badge">≥1600px</span>
+    </div>
+
+    <div class="responsive-table">
+    <table>
+      <thead>
+        <tr><th>Breakpoint</th><th>Grid Categoría</th><th>Grid General (legacy)</th><th>Mosaico</th><th>Toggle Height</th><th>Notas</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>≥1600px</code></td><td><code>repeat(5, 1fr)</code></td><td><code>repeat(6, 1fr)</code></td><td>Hidden</td><td>40px</td><td>5 columnas fijas</td></tr>
+        <tr><td><code>1300–1599px</code></td><td><code>repeat(5, 1fr)</code></td><td><code>repeat(5, 1fr)</code></td><td>Hidden</td><td>40px</td><td>5 columnas fijas</td></tr>
+        <tr><td><code>1024–1299px</code></td><td><code>auto-fill minmax(240px, 1fr)</code></td><td><code>auto-fill minmax(260px, 1fr)</code></td><td>Hidden</td><td>40px</td><td>3–4 columnas fluidas</td></tr>
+        <tr><td><code>768–1023px</code></td><td><code>auto-fill minmax(220px, 1fr)</code></td><td><code>auto-fill minmax(240px, 1fr)</code></td><td>Hidden</td><td>40px</td><td>Tablet</td></tr>
+        <tr><td><strong><code>≤768px</code></strong></td><td><strong><code>repeat(2, 1fr)</code></strong></td><td><strong><code>repeat(2, 1fr)</code></strong></td><td><strong>Visible (1 celda)</strong></td><td><strong>48px</strong></td><td><strong>Mobile/PDA Zebra — 2 cols + mosaico</strong></td></tr>
+        <tr><td><code>≤480px</code></td><td><code>1fr</code></td><td><code>1fr</code></td><td>Visible (1 celda)</td><td>48px</td><td>1 columna, mosaico full-width</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 style="margin-top: var(--space-6);">Reglas responsive clave</h3>
+    <ul>
+      <li><strong>Mobile-first tokens:</strong> breakpoints en <code>max-width</code> descendente</li>
+      <li><strong>Touch targets ≥48px:</strong> botones, toggles, mosaico en ≤768px</li>
+      <li><strong>Sticky headers:</strong> <code>top: env(safe-area-inset-top, 0px)</code> no <code>top: 0</code></li>
+      <li><strong>Mosaico solo mobile:</strong> <code>display: none</code> base → <code>display: flex !important</code> en <code>@media (max-width: 768px)</code></li>
+      <li><strong>Progress bar:</strong> se apila en columna en ≤768px (<code>flex-direction: column</code>)</li>
+    </ul>
+  </section>
+
+  <!-- 6. DARK MODE -->
+  <section class="section" id="darkmode">
+    <h2 class="section-title">6. Dark Mode</h2>
+    <p style="margin-bottom: var(--space-6); color: var(--text-muted);">Tokens redefinidos en <code>@media (prefers-color-scheme: dark)</code> guardado por <code>:root:not([data-theme="light"])</code> y <code>:root[data-theme="dark"]</code>. Ambos setean <code>color-scheme: dark</code> para inputs/scrollbars nativos.</p>
+
+    <h3>Cambios clave en componentes</h3>
+    <div class="token-grid">
+      <div class="token-card">
+        <div class="token-name">Category Header</div>
+        <div class="token-value">bg: var(--bg-header-dark #1e293b)</div>
+        <div class="token-swatch" style="background: #1e293b; border: 1px solid #334155;"></div>
+      </div>
+      <div class="token-card">
+        <div class="token-name">Mosaico</div>
+        <div class="token-value">gradiente rgba(59,130,246,0.15) + border var(--accent)</div>
+        <div class="token-swatch" style="background: linear-gradient(135deg, rgba(59,130,246,0.15) 0%, rgba(59,130,246,0.05) 100%); border: 2px dashed var(--accent);"></div>
+      </div>
+      <div class="token-card">
+        <div class="token-name">Badge Sin Stock</div>
+        <div class="token-value">bg #7f1d1d / fg #fca5a5</div>
+        <div class="token-swatch" style="background: #7f1d1d; border: 1px solid #991b1b; color: #fca5a5; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: var(--fs-xs);">Sin stock</div>
+      </div>
+      <div class="token-card">
+        <div class="token-name">Badge Stock Bajo</div>
+        <div class="token-value">bg #78350f / fg #fde047</div>
+        <div class="token-swatch" style="background: #78350f; border: 1px solid #854d0e; color: #fde047; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: var(--fs-xs);">Stock bajo</div>
+      </div>
+      <div class="token-card">
+        <div class="token-name">Card</div>
+        <div class="token-value">bg: var(--bg-card #1e293b)</div>
+        <div class="token-swatch" style="background: #1e293b; border: 1px solid #334155;"></div>
+      </div>
+      <div class="token-card">
+        <div class="token-name">Toggle</div>
+        <div class="token-value">bg: var(--bg-accent-soft rgba)</div>
+        <div class="token-swatch" style="background: rgba(59,130,246,0.12); border: 1px solid var(--accent); color: var(--accent); display: flex; align-items: center; justify-content: center; padding: var(--space-2) var(--space-4); border-radius: var(--radius); font-weight: 600;">Ver todos (7)</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. INTERACCIONES & ESTADOS -->
+  <section class="section" id="interactions">
+    <h2 class="section-title">7. Interacciones & Estados</h2>
+
+    <h3>Estados de botones / controles</h3>
+    <table>
+      <thead><tr><th>Estado</th><th>Toggle</th><th>Mosaico</th><th>Card</th></tr></thead>
+      <tbody>
+        <tr><td>Default</td><td>bg accent-soft, fg accent, border accent</td><td>gradiente suave, border dashed accent</td><td>bg white/card, border border, shadow-sm</td></tr>
+        <tr><td>Hover</td><td>bg accent, fg white</td><td>bg accent, border solid</td><td>shadow-md, translateY(-2px)</td></tr>
+        <tr><td>Focus-visible</td><td>outline none + box-shadow 0 0 0 3px accent/25%</td><td>outline none + box-shadow 0 0 0 3px accent/25%</td><td>outline none + box-shadow 0 0 0 3px accent/25%</td></tr>
+        <tr><td>Active/Pressed</td><td>translateY(0)</td><td>scale(0.98)</td><td>translateY(0)</td></tr>
+        <tr><td>Disabled</td><td>bg input, fg muted, border border, cursor not-allowed</td><td>N/A</td><td>opacity 0.5, cursor not-allowed</td></tr>
+        <tr><td>Expanded</td><td>aria-expanded="true", icon rotate(180°)</td><td>N/A</td><td>N/A</td></tr>
+      </tbody>
+    </table>
+
+    <h3 style="margin-top: var(--space-6);">Animaciones</h3>
+    <table>
+      <thead><tr><th>Acción</th><th>Propiedad</th><th>Duración</th><th>Easing</th></tr></thead>
+      <tbody>
+        <tr><td>Expandir categoría</td><td>max-height: 0 → scrollHeight → none</td><td>300ms</td><td>ease</td></tr>
+        <tr><td>Contraer categoría</td><td>max-height: scrollHeight → 0</td><td>300ms</td><td>ease</td></tr>
+        <tr><td>Fade contenido</td><td>opacity: 0 ↔ 1</td><td>200ms</td><td>ease</td></tr>
+        <tr><td>Rotar chevron</td><td>transform: rotate(0deg ↔ 180deg)</td><td>200ms</td><td>ease</td></tr>
+        <tr><td>Card hover</td><td>box-shadow + transform</td><td>200ms</td><td>ease</td></tr>
+        <tr><td>Toggle hover</td><td>background + color</td><td>200ms</td><td>ease</td></tr>
+      </tbody>
+    </table>
+
+    <h3 style="margin-top: var(--space-6);">sessionStorage</h3>
+    <pre><code>// Key
+const STORAGE_EXPANDED_CATEGORIES = 'inventarioExpandedCategories';
+
+// Estructura
+{ "Escritorio y Oficinistas": true, "Limpieza": false }
+
+// Persiste al navegar entre páginas
+// Se LIMPIA al:
+// - Cambiar inputBusqueda (local o globalSearch)
+// - Cambiar selectUbicacion (filtro categoría)
+// - Navegar fuera de inventario y volver con filtros distintos
+</code></pre>
+  </section>
+
+  <!-- 8. ACCESIBILIDAD -->
+  <section class="section" id="a11y">
+    <h2 class="section-title">8. Accesibilidad (WCAG 2.1 AA)</h2>
+    <ul>
+      <li><strong>Contraste:</strong> Todos los tokens ≥4.5:1 (texto) / ≥3:1 (UI) en ambos temas</li>
+      <li><strong>Touch targets:</strong> ≥48×48px en ≤768px (toggle, mosaico, cards clickables)</li>
+      <li><strong>Focus visible:</strong> <code>outline: none; box-shadow: 0 0 0 3px var(--accent)/25%</code> en todos los interactivos</li>
+      <li><strong>ARIA:</strong> <code>aria-expanded</code> en toggle, <code>aria-controls</code> → grid ID, <code>aria-hidden</code> en grid colapsado, <code>role="list"</code> en grid, <code>role="listitem"</code> en cards, <code>aria-label</code> en mosaico</li>
+      <li><strong>Live region:</strong> <code>aria-live="polite"</code> en barra progreso (<code>#contadorMostrados</code>)</li>
+      <li><strong>Keyboard:</strong> Mosaico focusable (<code>tabindex="0"</code>), Enter/Space = click</li>
+      <li><strong>Reduced motion:</strong> <code>@media (prefers-reduced-motion: reduce)</code> → desactivar transiciones <code>max-height/opacity/transform</code></li>
+      <li><strong>Safe area:</strong> <code>env(safe-area-inset-*)</code> en gutter body + sticky header <code>top: env(safe-area-inset-top, 0px)</code></li>
+    </ul>
+
+    <h3 style="margin-top: var(--space-6);">prefers-reduced-motion</h3>
+    <pre><code>@media (prefers-reduced-motion: reduce) {
+  .inventario-categoria-grid,
+  .inventario-categoria-toggle .toggle-icon,
+  .inventario-card,
+  .inventario-categoria-toggle {
+    transition: none !important;
+    animation: none !important;
+  }
+}</code></pre>
+  </section>
+
+  <!-- 9. INTEGRACIÓN CON EXISTENTE -->
+  <section class="section" id="integration">
+    <h2 class="section-title">9. Integración con CSS Existente (InventarioPro)</h2>
+    <p style="margin-bottom: var(--space-4); color: var(--text-muted);">La spec usa los mismos tokens que <code>style.css</code> actual. Mapping directo:</p>
+    <table>
+      <thead><tr><th>Token Spec</th><th>Token style.css actual</th><th>Nota</th></tr></thead>
+      <tbody>
+        <tr><td><code>--bg</code></td><td><code>--bg</code> / <code>--bg-page</code></td><td>Fondo página</td></tr>
+        <tr><td><code>--bg-card</code></td><td><code>--bg-card</code> / <code>--bg-elevated</code></td><td>Tarjetas</td></tr>
+        <tr><td><code>--border</code></td><td><code>--border</code></td><td>Bordes</td></tr>
+        <tr><td><code>--text</code></td><td><code>--text</code> / <code>--text-primary</code></td><td>Texto principal</td></tr>
+        <tr><td><code>--text-muted</code></td><td><code>--text-muted</code> / <code>--text-secondary</code></td><td>Texto secundario</td></tr>
+        <tr><td><code>--accent</code></td><td><code>--accent</code> / <code>--primary</code></td><td>Acción principal</td></tr>
+        <tr><td><code>--accent-soft</code></td><td><code>--accent-soft</code> / <code>--primary-light</code></td><td>Hover/focus</td></tr>
+        <tr><td><code>--success</code></td><td><code>--success</code> / <code>--green</code></td><td>Stock OK</td></tr>
+        <tr><td><code>--warning</code></td><td><code>--warning</code> / <code>--amber</code></td><td>Stock bajo</td></tr>
+        <tr><td><code>--danger</code></td><td><code>--danger</code> / <code>--red</code></td><td>Sin stock / crítico</td></tr>
+        <tr><td><code>--radius</code></td><td><code>--radius</code> / <code>--radius-md</code></td><td>12px default</td></tr>
+        <tr><td><code>--shadow-md</code></td><td><code>--shadow</code> / <code>--shadow-md</code></td><td>Hover cards</td></tr>
+      </tbody>
+    </table>
+
+    <h3 style="margin-top: var(--space-6);">Clases legacy que se mantienen</h3>
+    <ul>
+      <li><code>.inventario-card</code> — misma estructura, añadidos badges <code>.badge-stock</code></li>
+      <li><code>.inventario-card-stock</code> + <code>.stock-ok/bajo/critico/cero</code> — sin cambios</li>
+      <li><code>.inventario-card-location</code> + <code>.calle3/central</code> — sin cambios</li>
+      <li><code>.inventario-cards-grid</code> — legacy, no usado en vista agrupada</li>
+    </ul>
+  </section>
+
+  <!-- 10. CHECKLIST IMPLEMENTACIÓN -->
+  <section class="section" id="checklist">
+    <h2 class="section-title">10. Checklist de Implementación</h2>
+    <table>
+      <thead><tr><th>✓</th><th>Item</th><th>Archivo</th><th>Estado</th></tr></thead>
+      <tbody>
+        <tr><td>☐</td><td>Tokens CSS en <code>:root</code> (light + dark)</td><td><code>style.css</code></td><td>Pendiente</td></tr>
+        <tr><td>☐</td><td><code>.inventario-progress-bar</code></td><td><code>style.css</code></td><td>Pendiente</td></tr>
+        <tr><td>☐</td><td><code>.inventario-categorias-container</code></td><td><code>style.css</code></td><td>Pendiente</td></tr>
+        <tr><td>☐</td><td><code>.inventario-categoria-seccion</code></td><td><code>style.css</code></td><td>Pendiente</td></tr>
+        <tr><td>☐</td><td><code>.inventario-categoria-header</code> (sticky)</td><td><code>style.css</code></td><td>Pendiente</td></tr>
+        <tr><td>☐</td><td><code>.inventario-categoria-toggle</code> (48px móvil)</td><td><code>style.css</code></td><td>Pendiente</td></tr>
+        <tr><td>☐</td><td><code>.inventario-categoria-grid</code> (5/2/1 cols)</td><td><code>style.css</code></td><td>Pendiente</td></tr>
+        <tr><td>☐</td><td><code>.inventario-categoria-mosaico</code> (mobile only)</td><td><code>style.css</code></td><td>Pendiente</td></tr>
+        <tr><td>☐</td><td><code>.badge-alerta</code> (sin stock / stock bajo)</td><td><code>style.css</code></td><td>Pendiente</td></tr>
+        <tr><td>☐</td><td><code>.badge-stock</code> en tarjetas</td><td><code>style.css</code></td><td>Pendiente</td></tr>
+        <tr><td>☐</td><td>Transiciones <code>max-height/opacity</code></td><td><code>style.css</code></td><td>Pendiente</td></tr>
+        <tr><td>☐</td><td>Dark mode tokens + <code>color-scheme: dark</code></td><td><code>style.css</code></td><td>Pendiente</td></tr>
+        <tr><td>☐</td><td><code>prefers-reduced-motion</code></td><td><code>style.css</code></td><td>Pendiente</td></tr>
+        <tr><td>☐</td><td><code>renderizarInventarioAgrupado()</code> en JS</td><td><code>script.js</code></td><td>✅ Hecho</td></tr>
+        <tr><td>☐</td><td><code>toggleCategoria()</code> + animación</td><td><code>script.js</code></td><td>✅ Hecho</td></tr>
+        <tr><td>☐</td><td><code>limpiarExpandedCategories()</code> en buscadores</td><td><code>script.js</code></td><td>✅ Hecho</td></tr>
+        <tr><td>☐</td><td>Auto-expandir en búsqueda/filtro</td><td><code>script.js</code></td><td>✅ Hecho</td></tr>
+        <tr><td>☐</td><td>sessionStorage persist + clear</td><td><code>script.js</code></td><td>✅ Hecho</td></tr>
+        <tr><td>☐</td><td>Regla Calle 3 + IDs sagrados</td><td><code>script.js</code></td><td>✅ Hecho</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <footer class="footer">
+    <p>Design Spec — Inventario Agrupado por Categoría · InventarioPro V4</p>
+    <p style="margin-top: var(--space-2);">Generado con <code>artifact-design</code> skill · Tokens, componentes, responsive, dark mode, a11y</p>
+  </footer>
+</div>
+
+<script>
+// Demo: toggle category expansion
+document.addEventListener('DOMContentLoaded', () => {
+  const toggles = document.querySelectorAll('.spec-toggle');
+  toggles.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const expanded = btn.getAttribute('aria-expanded') === 'true';
+      btn.setAttribute('aria-expanded', String(!expanded));
+      btn.querySelector('.toggle-texto').textContent = expanded ? 'Ver todos (7)' : 'Contraer';
+      btn.querySelector('.toggle-icon').style.transform = expanded ? 'rotate(0deg)' : 'rotate(180deg)';
+
+      const grid = document.getElementById('grid-demo');
+      if (grid) {
+        const hiddenCards = grid.querySelectorAll('.spec-card[style*="display: none"]');
+        hiddenCards.forEach(card => {
+          card.style.display = expanded ? 'none' : 'flex';
+        });
+        grid.setAttribute('aria-hidden', String(expanded));
+      }
+    });
+  });
+
+  // Mosaic click
+  const mosaic = document.querySelector('.spec-mosaic');
+  if (mosaic) {
+    mosaic.addEventListener('click', () => {
+      const toggle = document.querySelector('.spec-toggle');
+      if (toggle) toggle.click();
+    });
+    mosaic.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); mosaic.click(); }
+    });
+  }
+});
+</script>
+</body>
+</html>
