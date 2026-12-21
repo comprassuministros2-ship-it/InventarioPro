@@ -330,8 +330,13 @@ if (isStandalone) {
 }
 
 function mostrarBotonInstalarPWA() {
-    // No mostrar si ya está en modo standalone (instalada) o si no hay prompt
-    if (isStandalone || deferredInstallPrompt === null) return;
+    // El botón debe estar disponible aunque el navegador todavía no haya
+    // disparado beforeinstallprompt: en ese caso mostramos una instrucción
+    // alternativa al hacer clic.
+    if (isStandalone) {
+        ocultarBotonInstalarPWA();
+        return;
+    }
 
     const brandbarActions = document.querySelector('.brandbar-actions');
     if (!brandbarActions || document.getElementById('btnInstallPWA')) return;
@@ -339,7 +344,9 @@ function mostrarBotonInstalarPWA() {
     const btn = document.createElement('button');
     btn.id = 'btnInstallPWA';
     btn.className = 'icon-btn btn-install-pwa';
-    btn.title = 'Instalar en escritorio';
+    btn.type = 'button';
+    btn.title = 'Instalar aplicación en este dispositivo';
+    btn.setAttribute('aria-label', 'Instalar aplicación en este dispositivo');
     btn.innerHTML = `
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
@@ -350,12 +357,10 @@ function mostrarBotonInstalarPWA() {
     `;
     btn.addEventListener('click', instalarPWA);
 
-    // Insertar DESPUÉS del botón de tema (modo oscuro/claro)
+    // Insertar DESPUÉS del botón de tema (modo oscuro/claro).
     const themeToggle = brandbarActions.querySelector('#themeToggle');
-
-    if (themeToggle && themeToggle.nextSibling) {
-        // Insertar después del theme toggle
-        brandbarActions.insertBefore(btn, themeToggle.nextSibling);
+    if (themeToggle) {
+        themeToggle.insertAdjacentElement('afterend', btn);
     } else {
         brandbarActions.appendChild(btn);
     }
@@ -367,7 +372,12 @@ function ocultarBotonInstalarPWA() {
 }
 
 async function instalarPWA() {
-    if (!deferredInstallPrompt) return;
+    if (!deferredInstallPrompt) {
+        if (typeof mostrarToast === 'function') {
+            mostrarToast('Abrí el menú ⋮ del navegador → Instalar aplicación', 'info');
+        }
+        return;
+    }
 
     const btn = document.getElementById('btnInstallPWA');
     if (btn) btn.disabled = true;
@@ -388,6 +398,10 @@ async function instalarPWA() {
 // Exponer globalmente para debugging
 window.instalarPWA = instalarPWA;
 window.mostrarBotonInstalarPWA = mostrarBotonInstalarPWA;
+
+// Mostrar el botón desde el inicio; beforeinstallprompt puede dispararse
+// más tarde o no dispararse en algunos navegadores.
+mostrarBotonInstalarPWA();
 
 // ============================================================
 // PWA DEBUG — Verificar estado de instalabilidad
