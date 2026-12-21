@@ -5295,9 +5295,12 @@ async function guardarEdicionArticulo() {
     }
 }
 
+const MAX_IMAGEN_BYTES = 10 * 1024 * 1024;
+const MAX_IMAGEN_COMPRIMIDA_BYTES = 400 * 1024;
+
 function procesarYReducirImagen(file) {
     if (!file.type.startsWith('image/')) return Promise.reject(new Error('Solo se permiten imágenes'));
-    if (file.size > 3 * 1024 * 1024) return Promise.reject(new Error('Máximo 3MB.'));
+    if (file.size > MAX_IMAGEN_BYTES) return Promise.reject(new Error('Máximo 10MB.'));
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = function(e) {
@@ -5305,7 +5308,7 @@ function procesarYReducirImagen(file) {
             img.onload = function() {
                 // Pre-escalar si la imagen es muy grande en dimensiones (evita OOM en canvas)
                 let width = img.width; let height = img.height;
-                const maxDimension = 500;
+                const maxDimension = 1200;
 
                 // Calcular factor de escala para que ninguna dimensión supere maxDimension
                 let scale = 1;
@@ -5324,8 +5327,17 @@ function procesarYReducirImagen(file) {
                 ctx.imageSmoothingQuality = 'high';
                 ctx.drawImage(img, 0, 0, width, height);
 
-                // Forzar JPEG calidad 0.5 (formato ligero, ~30-40KB)
-                resolve(canvas.toDataURL('image/jpeg', 0.5));
+                // JPEG 0.7; si todavía supera 400 KB, recomprimir a 0.6.
+                const generarJpeg = (calidad) => canvas.toDataURL('image/jpeg', calidad);
+                let imagenComprimida = generarJpeg(0.7);
+                const contenidoBase64 = imagenComprimida.split(',')[1] || '';
+                const bytesComprimidos = Math.ceil(contenidoBase64.length * 3 / 4);
+
+                if (bytesComprimidos > MAX_IMAGEN_COMPRIMIDA_BYTES) {
+                    imagenComprimida = generarJpeg(0.6);
+                }
+
+                resolve(imagenComprimida);
             };
             img.onerror = () => reject(new Error('Archivo no válido'));
             img.src = e.target.result;
@@ -5357,7 +5369,7 @@ function inicializarDragAndDropImagen() {
         if (files.length > 0) {
             const file = files[0];
             if (!file.type.startsWith('image/')) { mostrarToast('Solo se permiten imágenes', 'error'); return; }
-            if (file.size > 3 * 1024 * 1024) { mostrarToast('La imagen es muy pesada. Máximo 3MB.', 'error'); return; }
+            if (file.size > MAX_IMAGEN_BYTES) { mostrarToast('La imagen es muy pesada. Máximo 10MB.', 'error'); return; }
             fileInput.files = files;
             actualizarPreviewImagen(file, dropZone);
         }
@@ -5367,7 +5379,7 @@ function inicializarDragAndDropImagen() {
         if (e.target.files.length > 0) {
             const file = e.target.files[0];
             if (!file.type.startsWith('image/')) { mostrarToast('Solo se permiten imágenes', 'error'); e.target.value=''; return; }
-            if (file.size > 3 * 1024 * 1024) { mostrarToast('La imagen es muy pesada. Máximo 3MB.', 'error'); e.target.value=''; return; }
+            if (file.size > MAX_IMAGEN_BYTES) { mostrarToast('La imagen es muy pesada. Máximo 10MB.', 'error'); e.target.value=''; return; }
             actualizarPreviewImagen(file, dropZone);
         }
     });
