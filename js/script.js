@@ -659,21 +659,19 @@ function renderizarInventarioAgrupado(datos, contenedor) {
     // Contadores globales
     let totalMostrados = 0;
     let totalFiltrados = datos.length;
+    const contadorMostradosEl = document.getElementById('contadorMostrados');
+    const contadorTotalEl = document.getElementById('contadorTotal');
+    if (contadorMostradosEl) contadorMostradosEl.textContent = '0';
+    if (contadorTotalEl) contadorTotalEl.textContent = totalFiltrados;
 
     // Si no hay datos tras filtrar
     if (totalFiltrados === 0) {
-        contenedor.innerHTML = `
-            <div class="inventario-progress-bar" role="status" aria-live="polite">
-                Mostrando 0 de 0 artículos
-            </div>
-            <p class="placeholder">No se encontraron artículos que coincidan con la búsqueda.</p>
-        `;
+        contenedor.innerHTML = '<p class="placeholder">No se encontraron artículos que coincidan con la búsqueda.</p>';
         return;
     }
 
     // Construir HTML por categoría
-    let html = `<div class="inventario-progress-bar" role="status" aria-live="polite">Mostrando <span id="contadorMostrados">0</span> de ${totalFiltrados} artículos</div>`;
-    html += '<div class="inventario-categorias-container">';
+    let html = '<div class="inventario-categorias-container">';
 
     categoriasOrdenadas.forEach(cat => {
         const items = grupos[cat];
@@ -845,11 +843,11 @@ function renderizarTarjetaAgrupada(item) {
             contenidoVisual = `<img src="${escapeHtml(urlGitHub)}" alt="${escapeHtml(item.articulo)}" loading="lazy">`;
         }
     } else if (esUrlImagenSegura(imgData)) {
-        contenidoVisual = `<img src="${escapeHtml(imgData)}" alt="${escapeHtml(item.articulo)}" loading="lazy" onerror="this.style.display='none'; this.parentElement.style.background='transparent';">`;
+        contenidoVisual = `<img src="${escapeHtml(imgData)}" alt="${escapeHtml(item.articulo)}" loading="lazy" onerror="this.style.display='none';">`;
     } else if (imgData !== '') {
-        contenidoVisual = `<span class="emoji-articulo" style="font-size: 3rem;">${escapeHtml(imgData)}</span>`;
+        contenidoVisual = `<span class="emoji-articulo">${escapeHtml(imgData)}</span>`;
     } else {
-        contenidoVisual = `<span class="emoji-articulo" style="font-size: 3rem;">📦</span>`;
+        contenidoVisual = `<span class="emoji-articulo">📦</span>`;
     }
 
     const ubicacionClass = ubicacion.toLowerCase().includes('calle 3') ? 'calle3' : 'central';
@@ -957,11 +955,8 @@ function actualizarContadorGlobal() {
 
     const visibleCards = contenedor.querySelectorAll('.inventario-card:not([hidden])');
     const contadorEl = document.getElementById('contadorMostrados');
-    const totalEl = contenedor.querySelector('.inventario-progress-bar');
+    const totalEl = document.getElementById('contadorTotal');
     if (contadorEl && totalEl) {
-        // El total está en el texto original
-        const match = totalEl.textContent.match(/de (\d+) artículos/);
-        const total = match ? parseInt(match[1], 10) : visibleCards.length;
         contadorEl.textContent = visibleCards.length;
     }
 }
