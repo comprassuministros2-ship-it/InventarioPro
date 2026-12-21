@@ -195,10 +195,6 @@ function doPost(e) {
 
 const CARPETA_REMITOS_ID = "1suUVd-C4dAGv8tjAqsnltLubb5zr2qQP";
 const ID_EXTERNO_SEGUIMIENTO = "1cW7v2PcFCW2N3yQv01poW7PPyqxYNCWAfbdCoNh4VUA";
-const REPO_OWNER = "comprassuministros2-ship-it";
-const REPO_NAME = "InventarioPro";
-
-const GITHUB_TOKEN = PropertiesService.getScriptProperties().getProperty("GITHUB_TOKEN") || "";
 
 function respuestaJSON(datos) {
   return ContentService
@@ -705,6 +701,59 @@ function login(usuario, password, userAgent) {
 // 03c. DRIVE HELPERS — Carpetas por Dirección
 // ============================================================
 
+const CARPETA_IMAGENES_NOMBRE = "InventarioPro_Imagenes";
+
+/**
+ * Sube una imagen base64 a Mi Drive, organizada por categoría.
+ * Devuelve una URL directa compatible con <img src="...">.
+ *
+ * @param {string} base64 - Data URL o contenido base64 de la imagen.
+ * @param {string} nombreArchivo - Nombre final del archivo en Drive.
+ * @param {string} categoria - Subcarpeta dentro de InventarioPro_Imagenes.
+ * @return {string} URL directa lh3.googleusercontent.com.
+ */
+function subirImagenADrive(base64, nombreArchivo, categoria) {
+  if (!base64 || typeof base64 !== "string") {
+    throw new Error("No se recibió el contenido base64 de la imagen");
+  }
+
+  const separador = base64.indexOf(",");
+  const esDataUrl = base64.indexOf("data:") === 0;
+  const metadata = esDataUrl && separador >= 0 ? base64.substring(0, separador) : "";
+  const contenidoBase64 = separador >= 0 ? base64.substring(separador + 1) : base64;
+  const mimeMatch = metadata.match(/^data:([^;]+);base64/i);
+  const mimeType = mimeMatch ? mimeMatch[1] : "image/jpeg";
+
+  if (!contenidoBase64) {
+    throw new Error("El contenido base64 de la imagen está vacío");
+  }
+
+  const bytes = Utilities.base64Decode(contenidoBase64.replace(/\\s/g, ""));
+  const nombreSeguro = String(nombreArchivo || ("imagen_" + Date.now() + ".jpg"))
+    .trim()
+    .replace(/[\\\\/:*?"<>|]/g, "_") || ("imagen_" + Date.now() + ".jpg");
+  const categoriaSegura = String(categoria || "Sin_categoria")
+    .trim()
+    .replace(/[\\\\/:*?"<>|]/g, "_") || "Sin_categoria";
+
+  const raizDrive = DriveApp.getRootFolder();
+  const carpetasRaiz = raizDrive.getFoldersByName(CARPETA_IMAGENES_NOMBRE);
+  const carpetaRaiz = carpetasRaiz.hasNext()
+    ? carpetasRaiz.next()
+    : raizDrive.createFolder(CARPETA_IMAGENES_NOMBRE);
+
+  const carpetasCategoria = carpetaRaiz.getFoldersByName(categoriaSegura);
+  const carpetaCategoria = carpetasCategoria.hasNext()
+    ? carpetasCategoria.next()
+    : carpetaRaiz.createFolder(categoriaSegura);
+
+  const blob = Utilities.newBlob(bytes, mimeType, nombreSeguro);
+  const archivo = carpetaCategoria.createFile(blob);
+  archivo.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+
+  return "https://lh3.googleusercontent.com/d/" + archivo.getId();
+}
+
 // Obtiene o crea carpeta en Drive por nombre de Dirección
 // Preferente: pedido.carpetaRemitos (col I). Si vacío → normalizar pedido.direccion
 function obtenerOCrearCarpetaRemitos(opts) {
@@ -976,65 +1025,17 @@ function editarArticulo(datos, deviceId, deviceType) {
 
     if (datos.imagenBase64 && datos.imagenBase64.startsWith("data:image")) {
       try {
-        const PATH_FILE = "img/art_" + datos.id + ".jpg";
-        const urlApi = "https://api.github.com/repos/" +
-          REPO_OWNER + "/" + REPO_NAME + "/contents/" + PATH_FILE;
-
-        const splitBase64 = datos.imagenBase64.split(",");
-
-        if (splitBase64.length < 2) {
-          throw new Error("imagenBase64 malformado (falta coma data:...)");
-        }
-
-        const bytes = Utilities.base64Decode(splitBase64[1]);
-
-        const payload = {
-          message: "Foto actualizada para el artículo ID " + datos.id,
-          content: Utilities.base64Encode(bytes),
-          branch: "main"
-        };
-
-        const getOptions = {
-          method: "GET",
-          headers: {
-            Authorization: "token " + GITHUB_TOKEN,
-            "User-Agent": "InventarioPro-App"
-          },
-          muteHttpExceptions: true
-        };
-
-        const checkExist = UrlFetchApp.fetch(urlApi, getOptions);
-
-        if (checkExist.getResponseCode() === 200) {
-          const fileData = JSON.parse(checkExist.getContentText());
-          payload.sha = fileData.sha;
-        }
-
-        const postOptions = {
-          method: "PUT",
-          headers: {
-            Authorization: "token " + GITHUB_TOKEN,
-            Accept: "application/vnd.github.v3+json",
-            "User-Agent": "InventarioPro-App"
-          },
-          contentType: "application/json",
-          payload: JSON.stringify(payload),
-          muteHttpExceptions: true
-        };
-
-        const response = UrlFetchApp.fetch(urlApi, postOptions);
-
-        if (response.getResponseCode() === 200 ||
-            response.getResponseCode() === 201) {
-          imagenFinal = PATH_FILE;
-        } else {
-          throw new Error(JSON.parse(response.getContentText()).message);
-        }
-
+        const nombreArchivo = "art_" + datos.id + "_" + Date.now() + ".jpg";
+        imagenFinal = subirImagenADrive(
+          datos.imagenBase64,
+          nombreArchivo,
+          datos.categoria || "Sin_categoria"
+        );
+        // Pendiente: limpiar archivos anteriores de Drive para evitar huérfanos.
       } catch (err) {
         return {
           exito: false,
-          error: "Error guardando imagen en GitHub: " + err.message
+          error: "Error guardando imagen en Google Drive: " + err.message
         };
       }
     }
