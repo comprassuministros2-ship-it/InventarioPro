@@ -1,6 +1,6 @@
 const CONFIG = {
   API: {
-    BASE_URL: "https://script.google.com/macros/s/AKfycbyeUkU0G3zf67nzb4O_SrWCWsB9I-GR8A_ZZ3cylgbaeSmsuKgCm2PFRfJTCsgl1gOD/exec",
+    BASE_URL: "https://script.google.com/macros/s/AKfycbw4wZAqVBYZRSIc84CJMf9FSLrLg2lyw7sHWFg-3IjN956q4WzQF7pLYDGVP06mzqOJ/exec",
     TIMEOUT_MS: 60000
   },
   APP: {
