@@ -5418,6 +5418,34 @@ async function guardarEdicionArticulo() {
 const MAX_IMAGEN_BYTES = 10 * 1024 * 1024;
 const MAX_IMAGEN_COMPRIMIDA_BYTES = 400 * 1024;
 
+// Determina el formato de salida según el archivo de entrada.
+// - PNG: se preserva para mantener transparencia / canal alfa.
+// - WebP: se intenta preservar; si el navegador no lo soporta, se cae a JPEG.
+// - JPEG y cualquier otro: salida JPEG con compresión progresiva de calidad.
+function formatoSalidaPara(file) {
+    if (file.type === 'image/png') return 'image/png';
+    if (file.type === 'image/webp') return 'image/webp';
+    return 'image/jpeg';
+}
+
+// Compresión progresiva (JPEG/WebP): prueba calidad 0.7 → 0.6 → 0.5 → 0.4 → 0.3
+// hasta bajar de 400 KB; 0.3 es el piso para no destruir la imagen.
+// Devuelve el data URL resultante (último candidato si ninguno cumple el límite).
+function comprimirProgresivo(canvas, tipo, calidades = [0.7, 0.6, 0.5, 0.4, 0.3]) {
+    let resultado = null;
+    for (const c of calidades) {
+        const candidato = canvas.toDataURL(tipo, c);
+        const contenidoBase64 = candidato.split(',')[1] || '';
+        const bytes = Math.ceil(contenidoBase64.length * 3 / 4);
+        if (bytes <= MAX_IMAGEN_COMPRIMIDA_BYTES) {
+            resultado = candidato;
+            break;
+        }
+        resultado = candidato;
+    }
+    return resultado;
+}
+
 function procesarYReducirImagen(file) {
     if (!file.type.startsWith('image/')) return Promise.reject(new Error('Solo se permiten imágenes'));
     if (file.size > MAX_IMAGEN_BYTES) return Promise.reject(new Error('Máximo 10MB.'));
@@ -5447,23 +5475,28 @@ function procesarYReducirImagen(file) {
                 ctx.imageSmoothingQuality = 'high';
                 ctx.drawImage(img, 0, 0, width, height);
 
-                // Compresión progresiva: prueba calidad 0.7 → 0.6 → 0.5 → 0.4 → 0.3
-                // hasta bajar de 400 KB; 0.3 es el piso para no destruir la imagen.
-                const generarJpeg = (calidad) => canvas.toDataURL('image/jpeg', calidad);
-                const calidades = [0.7, 0.6, 0.5, 0.4, 0.3];
-                let imagenComprimida = null;
-                for (const c of calidades) {
-                    const candidato = generarJpeg(c);
-                    const contenidoBase64 = candidato.split(',')[1] || '';
-                    const bytesComprimidos = Math.ceil(contenidoBase64.length * 3 / 4);
-                    if (bytesComprimidos <= MAX_IMAGEN_COMPRIMIDA_BYTES) {
-                        imagenComprimida = candidato;
-                        break;
-                    }
-                    imagenComprimida = candidato;
-                }
+                // Salida multi-formato: preservar PNG/WebP cuando corresponda, JPEG como fallback.
+                const tipoSalida = formatoSalidaPara(file);
 
-                resolve(imagenComprimida);
+                if (tipoSalida === 'image/png') {
+                    // PNG: sin parámetro de calidad (sin pérdida). Si supera 400 KB, fallback a JPEG.
+                    const candidatoPng = canvas.toDataURL('image/png');
+                    const contenidoPng = candidatoPng.split(',')[1] || '';
+                    const bytesPng = Math.ceil(contenidoPng.length * 3 / 4);
+                    if (bytesPng <= MAX_IMAGEN_COMPRIMIDA_BYTES) {
+                        resolve(candidatoPng);
+                    } else {
+                        resolve(comprimirProgresivo(canvas, 'image/jpeg'));
+                    }
+                } else {
+                    // JPEG / WebP: compresión progresiva de calidad.
+                    // Si el navegador no soporta codificación WebP, toDataURL devuelve PNG → fallback a JPEG.
+                    let resultado = comprimirProgresivo(canvas, tipoSalida);
+                    if (tipoSalida === 'image/webp' && resultado && !resultado.startsWith('data:image/webp')) {
+                        resultado = comprimirProgresivo(canvas, 'image/jpeg');
+                    }
+                    resolve(resultado);
+                }
             };
             img.onerror = () => reject(new Error('Archivo no válido'));
             img.src = e.target.result;
