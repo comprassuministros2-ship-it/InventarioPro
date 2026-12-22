@@ -5364,14 +5364,20 @@ function procesarYReducirImagen(file) {
                 ctx.imageSmoothingQuality = 'high';
                 ctx.drawImage(img, 0, 0, width, height);
 
-                // JPEG 0.7; si todavía supera 400 KB, recomprimir a 0.6.
+                // Compresión progresiva: prueba calidad 0.7 → 0.6 → 0.5 → 0.4 → 0.3
+                // hasta bajar de 400 KB; 0.3 es el piso para no destruir la imagen.
                 const generarJpeg = (calidad) => canvas.toDataURL('image/jpeg', calidad);
-                let imagenComprimida = generarJpeg(0.7);
-                const contenidoBase64 = imagenComprimida.split(',')[1] || '';
-                const bytesComprimidos = Math.ceil(contenidoBase64.length * 3 / 4);
-
-                if (bytesComprimidos > MAX_IMAGEN_COMPRIMIDA_BYTES) {
-                    imagenComprimida = generarJpeg(0.6);
+                const calidades = [0.7, 0.6, 0.5, 0.4, 0.3];
+                let imagenComprimida = null;
+                for (const c of calidades) {
+                    const candidato = generarJpeg(c);
+                    const contenidoBase64 = candidato.split(',')[1] || '';
+                    const bytesComprimidos = Math.ceil(contenidoBase64.length * 3 / 4);
+                    if (bytesComprimidos <= MAX_IMAGEN_COMPRIMIDA_BYTES) {
+                        imagenComprimida = candidato;
+                        break;
+                    }
+                    imagenComprimida = candidato;
                 }
 
                 resolve(imagenComprimida);
