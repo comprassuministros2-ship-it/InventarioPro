@@ -403,6 +403,9 @@ window.mostrarBotonInstalarPWA = mostrarBotonInstalarPWA;
 // más tarde o no dispararse en algunos navegadores.
 mostrarBotonInstalarPWA();
 
+// Inicializar listener de actualización del Service Worker (banner PWA)
+inicializarActualizacionPWA();
+
 // ============================================================
 // PWA DEBUG — Verificar estado de instalabilidad
 // ============================================================
@@ -442,6 +445,86 @@ function verificarEstadoPWA() {
     }
 
     return status;
+}
+
+// ============================================================
+// PWA UPDATE — Notificar y aplicar nueva versión del Service Worker
+// ============================================================
+let swActualizando = false;
+let swEsperando = null;
+
+function inicializarActualizacionPWA() {
+    if (!('serviceWorker' in navigator)) return;
+
+    const banner = document.getElementById('swUpdateBanner');
+    const btnAhora = document.getElementById('swUpdateAhora');
+    const btnDespues = document.getElementById('swUpdateDespues');
+
+    if (!banner || !btnAhora || !btnDespues) return;
+
+    // Ocultar banner al iniciar
+    function ocultarBanner() {
+        banner.classList.add('oculto');
+        banner.style.display = 'none';
+        swActualizando = false;
+        swEsperando = null;
+    }
+
+    // Mostrar banner de actualización
+    function mostrarBanner() {
+        if (swActualizando) return;
+        banner.classList.remove('oculto');
+        banner.style.display = 'flex';
+    }
+
+    // Mensaje del SW: nueva versión lista para instalarse
+    navigator.serviceWorker.addEventListener('message', (event) => {
+        if (!event.data) return;
+        if (event.data.type === 'UPDATE_AVAILABLE') {
+            // Guardar referencia al SW en estado waiting
+            navigator.serviceWorker.getRegistration().then((reg) => {
+                if (reg && reg.waiting) {
+                    swEsperando = reg.waiting;
+                    mostrarBanner();
+                }
+            });
+        }
+        if (event.data.type === 'SW_UPDATED') {
+            // El nuevo SW tomó el control: recargar para aplicar cambios
+            location.reload();
+        }
+    });
+
+    // Detectar SW waiting al cargar la página (caso: ya estaba esperando)
+    navigator.serviceWorker.ready.then((reg) => {
+        if (reg.waiting && !swEsperando) {
+            swEsperando = reg.waiting;
+            mostrarBanner();
+        }
+    });
+
+    // "Actualizar ahora": activar el SW waiting y recargar
+    btnAhora.addEventListener('click', () => {
+        if (!swEsperando) return;
+        swActualizando = true;
+        btnAhora.disabled = true;
+        btnDespues.disabled = true;
+        swEsperando.postMessage({ type: 'SKIP_WAITING' });
+        // Pequeña pausa para que el SW procese skipWaiting antes de recargar
+        setTimeout(() => {
+            location.reload();
+        }, 400);
+    });
+
+    // "Después": ocultar el banner (reaparecerá al recargar si sigue esperando)
+    btnDespues.addEventListener('click', () => {
+        ocultarBanner();
+    });
+
+    // Escuchar controllerchange: el SW anterior fue reemplazado
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+        location.reload();
+    });
 }
 
 // Forzar mostrar botón de instalar (para testing)

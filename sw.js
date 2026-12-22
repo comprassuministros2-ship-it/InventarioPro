@@ -19,7 +19,8 @@ const STATIC_ASSETS = [
 
 const API_URL_PATTERN = /script\.google\.com/;
 
-// Install: precache static assets
+// Install: precache static assets (sin skipWaiting automático;
+// el nuevo SW espera hasta que el usuario confirme la actualización)
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
@@ -27,7 +28,16 @@ self.addEventListener('install', (event) => {
         console.log('[SW] Precaching static assets');
         return cache.addAll(STATIC_ASSETS.map(url => new Request(url, { credentials: 'same-origin' })));
       })
-      .then(() => self.skipWaiting())
+      .then(() => {
+        // Notificar a clientes que hay una nueva versión esperando.
+        // No se llama skipWaiting: el usuario debe confirmar.
+        return self.clients.matchAll();
+      })
+      .then((clients) => {
+        clients.forEach((client) => {
+          client.postMessage({ type: 'UPDATE_AVAILABLE' });
+        });
+      })
   );
 });
 
@@ -121,6 +131,9 @@ async function networkFirstThenCache(request) {
 
 // Mensajes desde la app principal
 self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
   if (event.data === 'skipWaiting') {
     self.skipWaiting();
   }
