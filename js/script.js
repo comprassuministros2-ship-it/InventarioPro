@@ -4218,7 +4218,8 @@ function abrirModalArticulo(origen = null) {
     document.getElementById('nuevoArtNombre').value = '';
     document.getElementById('nuevoArtCategoria').value = '';
     document.getElementById('nuevoArtImagen').value = '📦';
-    document.getElementById('nuevoArtImagenFile')?.value = '';
+    const fileInputReset = document.getElementById('nuevoArtImagenFile');
+    if (fileInputReset) fileInputReset.value = '';
     const nuevoPreview = document.getElementById('nuevoArtImagenPreview');
     if (nuevoPreview) nuevoPreview.innerHTML = '<span class="foto-loading" aria-hidden="true">⏳ Cargando imagen...</span>';
     document.getElementById('nuevoArtUnidad').value = 'Unidad';
@@ -4300,7 +4301,8 @@ function actualizarTotalIngreso() {
 function cerrarModalArticulo() {
     document.getElementById('modalNuevoArticulo').style.display = 'none';
     modoCreacionArticulo = null;
-    document.getElementById('nuevoArtImagenFile')?.value = '';
+    const fileInputReset = document.getElementById('nuevoArtImagenFile');
+    if (fileInputReset) fileInputReset.value = '';
     const nuevoPreview = document.getElementById('nuevoArtImagenPreview');
     if (nuevoPreview) nuevoPreview.innerHTML = '<span class="foto-loading" aria-hidden="true">⏳ Cargando imagen...</span>';
 }
