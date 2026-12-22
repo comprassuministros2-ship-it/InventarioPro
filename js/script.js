@@ -4218,6 +4218,9 @@ function abrirModalArticulo(origen = null) {
     document.getElementById('nuevoArtNombre').value = '';
     document.getElementById('nuevoArtCategoria').value = '';
     document.getElementById('nuevoArtImagen').value = '📦';
+    document.getElementById('nuevoArtImagenFile')?.value = '';
+    const nuevoPreview = document.getElementById('nuevoArtImagenPreview');
+    if (nuevoPreview) nuevoPreview.innerHTML = '<span class="foto-loading" aria-hidden="true">⏳ Cargando imagen...</span>';
     document.getElementById('nuevoArtUnidad').value = 'Unidad';
     document.getElementById('nuevoArtMultiplicador').value = 1;
     document.getElementById('nuevoArtCantidad').value = 1;
@@ -4297,12 +4300,15 @@ function actualizarTotalIngreso() {
 function cerrarModalArticulo() {
     document.getElementById('modalNuevoArticulo').style.display = 'none';
     modoCreacionArticulo = null;
+    document.getElementById('nuevoArtImagenFile')?.value = '';
+    const nuevoPreview = document.getElementById('nuevoArtImagenPreview');
+    if (nuevoPreview) nuevoPreview.innerHTML = '<span class="foto-loading" aria-hidden="true">⏳ Cargando imagen...</span>';
 }
 
 async function guardarNuevoArticulo() {
     const nombre = document.getElementById('nuevoArtNombre').value.trim();
     const categoria = document.getElementById('nuevoArtCategoria').value.trim();
-    const imagen = document.getElementById('nuevoArtImagen').value.trim() || '📦';
+    const imagenTexto = document.getElementById('nuevoArtImagen').value.trim() || '📦';
     const unidadMedida = document.getElementById('nuevoArtUnidad').value;
     const multiplicador = parseInt(document.getElementById('nuevoArtMultiplicador').value) || 1;
     const stockMin = parseInt(document.getElementById('nuevoArtStockMin').value) || 0;
@@ -4314,8 +4320,25 @@ async function guardarNuevoArticulo() {
     if (!categoria) { errorEl.textContent = 'La categoría es obligatoria'; return; }
     if (multiplicador < 1) { errorEl.textContent = 'El multiplicador debe ser ≥ 1'; return; }
 
+    const btn = document.getElementById('guardarModalArticulo');
+    const txtOrig = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Guardando...';
+    errorEl.textContent = '';
+
+    let imagenBase64 = null;
+    const fileInput = document.getElementById('nuevoArtImagenFile');
+    if (fileInput.files && fileInput.files[0]) {
+        try {
+            imagenBase64 = await procesarYReducirImagen(fileInput.files[0]);
+        } catch (e) {
+            errorEl.textContent = 'Error al procesar la imagen';
+            btn.disabled = false; btn.textContent = 'Crear artículo'; return;
+        }
+    }
+
     const datos = {
-        nombre, categoria, imagen, observaciones,
+        nombre, categoria, imagen: imagenTexto, observaciones, imagenBase64,
         unidadMedida, multiplicador,
         stockMin, stockCritico,
         capacidadMax: 0
@@ -4332,12 +4355,6 @@ async function guardarNuevoArticulo() {
             fecha: ''
         };
     }
-
-    const btn = document.getElementById('guardarModalArticulo');
-    const txtOrig = btn.textContent;
-    btn.disabled = true;
-    btn.textContent = 'Guardando...';
-    errorEl.textContent = '';
 
     try {
         const r = await apiService.post({ accion: 'crearArticulo', datos });
@@ -4377,6 +4394,18 @@ function configurarModalArticulo() {
     document.getElementById('cerrarModalArticulo')?.addEventListener('click', cerrarModalArticulo);
     document.getElementById('cancelarModalArticulo')?.addEventListener('click', cerrarModalArticulo);
     document.getElementById('guardarModalArticulo')?.addEventListener('click', guardarNuevoArticulo);
+
+    document.getElementById('nuevoArtImagenFile')?.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const preview = document.getElementById('nuevoArtImagenPreview');
+        if (!preview) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+            preview.innerHTML = `<img src="${reader.result}" style="width:100%; height:100%; object-fit:cover; border-radius:8px; pointer-events:none;">`;
+        };
+        reader.readAsDataURL(file);
+    });
 
     document.querySelector('.btn-nuevo')?.addEventListener('click', () => abrirModalArticulo());
 }

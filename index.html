@@ -973,6 +973,21 @@
                 </p>
             </div>
             <p class="modal-error" id="nuevoArtError"></p>
+
+            <!-- SECCIÓN FOTO -->
+            <div class="form-group foto">
+                <label>FOTO DEL ARTÍCULO</label>
+                <div class="foto-preview-wrapper">
+                    <div id="nuevoArtImagenPreview" class="foto-preview" aria-label="Vista previa de la imagen">
+                        <span class="foto-loading" aria-hidden="true">⏳ Cargando imagen...</span>
+                    </div>
+                    <div class="foto-actions">
+                        <label for="nuevoArtImagenFile" class="btn-elegir-imagen">Elegir imagen</label>
+                        <input type="file" id="nuevoArtImagenFile" accept="image/*" capture="environment" hidden>
+                        <p class="foto-hint">Sacá una foto o subí una imagen (se achicará automáticamente).</p>
+                    </div>
+                </div>
+            </div>
         </div>
         <div class="modal-footer">
             <button type="button" class="btn-cancelar" id="cancelarModalArticulo">Cancelar</button>

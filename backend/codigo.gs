@@ -732,9 +732,8 @@ function subirImagenADrive(base64, nombreArchivo, categoria) {
   const nombreSeguro = String(nombreArchivo || ("imagen_" + Date.now() + ".jpg"))
     .trim()
     .replace(/[\\\\/:*?"<>|]/g, "_") || ("imagen_" + Date.now() + ".jpg");
-  const categoriaSegura = String(categoria || "Sin_categoria")
-    .trim()
-    .replace(/[\\\\/:*?"<>|]/g, "_") || "Sin_categoria";
+  const categoriaSegura = normalizarNombreDireccion(categoria || "Sin_categoria")
+    .replace(/[\\/:*?"<>|]/g, "_") || "Sin_categoria";
 
   const raizDrive = DriveApp.getRootFolder();
   const carpetasRaiz = raizDrive.getFoldersByName(CARPETA_IMAGENES_NOMBRE);
@@ -931,12 +930,26 @@ function crearArticulo(datos, deviceId, deviceType) {
       stockIni = cantidadMovimiento;
     }
 
+    let imagenFinal = String(datos.imagen || "📦").trim();
+    if (datos.imagenBase64 && datos.imagenBase64.startsWith("data:image")) {
+      try {
+        const nombreArchivo = "art_" + nuevoID + "_" + Date.now() + ".jpg";
+        imagenFinal = subirImagenADrive(
+          datos.imagenBase64,
+          nombreArchivo,
+          datos.categoria || "Sin_categoria"
+        );
+      } catch (err) {
+        return { exito: false, error: "Error guardando imagen en Google Drive: " + err.message };
+      }
+    }
+
     hojaArt.appendRow([
       nuevoID,
       nombre,
       stockIni,
       String(datos.categoria || "").trim(),
-      String(datos.imagen || "📦").trim(),
+      imagenFinal,
       String(datos.observaciones || "").trim(),
       String(datos.patrimonio || "").trim(),
       String(datos.unidadMedida || "Unidad").trim(),
