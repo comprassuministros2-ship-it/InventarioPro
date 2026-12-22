@@ -1082,6 +1082,7 @@
     <div class="modal-contenido modal-contenido--detalle">
         <div class="modal-header">
             <h3 id="detalleArtTitulo">Detalle del artículo</h3>
+            <button type="button" class="btn-volver" onclick="cerrarModalDetalleArticulo()" aria-label="Volver al inventario">← Volver</button>
             <button type="button" class="modal-cerrar" onclick="cerrarModalDetalleArticulo()" aria-label="Cerrar">✕</button>
         </div>
         <div class="modal-body">
@@ -1140,8 +1141,10 @@
                 <div class="detalle-historial-header">
                     <h4>Últimos Movimientos <span id="detalleHistorialCount"></span></h4>
                 </div>
-                <div id="detalleArtMovimientos">
-                    <p class="placeholder">Cargando...</p>
+                <div class="detalle-historial-card">
+                    <div id="detalleArtMovimientos">
+                        <p class="placeholder">Cargando...</p>
+                    </div>
                 </div>
                 <button id="detalleBtnVerHistorialCompleto" class="detalle-btn-link" style="display:none">Ver historial completo →</button>
             </div>

@@ -2822,6 +2822,27 @@ body {
     color: var(--text);
 }
 
+.btn-volver {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.6rem 1rem;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text);
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    border-radius: 10px;
+    transition: all 0.2s;
+}
+
+.btn-volver:hover {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-color: var(--accent);
+}
+
 .modal-body {
     padding: 1.5rem;
 }
@@ -3400,6 +3421,23 @@ body {
     font-weight: 600;
     color: var(--text);
     word-break: break-word;
+}
+
+/* Tarjeta de movimientos (otro marco) */
+.detalle-historial-card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-card);
+    padding: 1rem;
+    max-height: 320px;
+    overflow-y: auto;
+}
+
+.detalle-historial-card .placeholder {
+    text-align: center;
+    color: var(--text-muted);
+    padding: 2rem;
+    font-size: 0.9rem;
 }
 
 /* Stock coloreado en el detalle */

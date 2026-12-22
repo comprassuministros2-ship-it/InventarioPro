@@ -5187,6 +5187,12 @@ function abrirModalDetalleArticulo(id) {
                 }
             });
         }
+        // Clic fuera del contenido (en el overlay oscuro) cierra el modal
+        modal.addEventListener('click', function(e) {
+            if (e.target === modal) {
+                cerrarModalDetalleArticulo();
+            }
+        });
     }
 })();
 
