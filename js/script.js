@@ -4141,6 +4141,11 @@ function agruparPedidosPorDia(pedidos) {
         if (!grupos.has(clave)) grupos.set(clave, { fecha, pedidos: [] });
         grupos.get(clave).pedidos.push(p);
     });
+    // Siempre incluir grupo HOY aunque esté vacío
+    const hoyClave = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+    if (!grupos.has(hoyClave)) {
+        grupos.set(hoyClave, { fecha: hoy, pedidos: [] });
+    }
     // Ordenar grupos: HOY siempre arriba, luego el resto por fecha descendente
     return [...grupos.values()].sort((a, b) => {
         const aEsHoy = a.fecha.getTime() === hoy.getTime();
@@ -4187,17 +4192,12 @@ function renderizarHojaSeguimiento() {
     const porFecha = filtrarPedidosPorFecha(pedidosCache, filtroFechaSeguimiento);
     const porEstado = filtrarPedidosPorEstado(porFecha, filtroEstadoSeguimiento);
     const filtrados = filtrarPedidosPorBusqueda(porEstado, filtroBusquedaPedidos);
-    if (filtrados.length === 0) {
-        contenedor.innerHTML = '<div class="estadistica-seccion"><p class="placeholder">No hay pedidos para los filtros seleccionados.</p></div>';
-        return;
-    }
-
     contenedor.innerHTML = agruparPedidosPorDia(filtrados).map(grupo => `
         <section class="pedidos-grupo-dia">
             <h2 class="pedidos-grupo-titulo${grupo.fecha.getTime() === hoy.getTime() ? ' pedidos-grupo-hoy' : ''}">${escapeHtml(formatearFechaDia(grupo.fecha))}</h2>
             <table class="pedidos-tabla-seguimiento">
                 <thead><tr><th>FECHA</th><th>DIRECCIÓN</th><th>SOLICITANTE</th><th>ITEMS</th><th>UNIDADES</th><th>ESTADO</th><th>ACCIONES</th></tr></thead>
-                <tbody>${grupo.pedidos.map(p => {
+                <tbody>${grupo.pedidos.length > 0 ? grupo.pedidos.map(p => {
                     const fecha = p.fecha ? new Date(p.fecha) : null;
                     const hora = fecha && !Number.isNaN(fecha.getTime()) ? fecha.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '—';
                     const fp = fechaLocalPedido(p);
@@ -4207,6 +4207,9 @@ function renderizarHojaSeguimiento() {
                     const estadoClase = normalizarTexto(p.estado || '').replace(/\s+/g, '-');
                     const esPendiente = p.estado === 'Pendiente';
                     const esEntregado = p.estado === 'Entregado';
+                    const estadoRobot = p.estadoRobot;
+                    const robotClase = estadoRobot ? `badge-robot badge-robot-${normalizarTexto(estadoRobot).replace(/\s+/g, '-')}` : '';
+                    const robotBadge = estadoRobot ? `<span class="${robotClase}">${escapeHtml(estadoRobot)}</span>` : '';
                     const tienePdf = p.pdfRemito && p.pdfRemito.startsWith('http');
                     const pdfUrl = p.pdfRemito || '';
 
@@ -4229,8 +4232,8 @@ function renderizarHojaSeguimiento() {
                         : '';
 
                     const acciones = `${btnVer}${btnConfirmar}${btnVerPdf}${btnRegenerar}${btnPdf}`;
-                    return `<tr data-pedido-id="${escapeHtml(p.id)}"><td><span class="pedidos-fecha-hora">${escapeHtml(hora)}</span></td><td><strong class="pedidos-direccion">${escapeHtml(p.direccion || 'Sin dirección')}</strong><span class="pedidos-codigo">${escapeHtml(p.nota || `#${p.id}`)}</span></td><td>${escapeHtml(p.director || '—')}</td><td><span class="pedidos-items-resumen">${items}</span></td><td><strong class="pedidos-unidades">${unidades}</strong><span class="pedidos-unidades-label">ud.</span></td><td><span class="badge-estado ${estadoClase}">${escapeHtml(p.estado || 'Sin estado')}</span>${esPendienteViejo ? `<span class="badge-pendiente-viejo">Pendiente desde ${fp.getDate()}/${String(fp.getMonth()+1).padStart(2,'0')}</span>` : ''}</td><td><div class="pedidos-acciones">${acciones}</div></td></tr>`;
-                }).join('')}</tbody>
+                    return `<tr data-pedido-id="${escapeHtml(p.id)}"><td><span class="pedidos-fecha-hora">${escapeHtml(hora)}</span></td><td><strong class="pedidos-direccion">${escapeHtml(p.direccion || 'Sin dirección')}</strong><span class="pedidos-codigo">${escapeHtml(p.nota || `#${p.id}`)}</span></td><td>${escapeHtml(p.director || '—')}</td><td><span class="pedidos-items-resumen">${items}</span></td><td><strong class="pedidos-unidades">${unidades}</strong><span class="pedidos-unidades-label">ud.</span></td><td><span class="badge-estado ${estadoClase}">${escapeHtml(p.estado || 'Sin estado')}</span>${robotBadge}${esPendienteViejo ? `<span class="badge-pendiente-viejo">Pendiente desde ${fp.getDate()}/${String(fp.getMonth()+1).padStart(2,'0')}</span>` : ''}</td><td><div class="pedidos-acciones">${acciones}</div></td></tr>`;
+                }).join('') : grupo.fecha.getTime() === hoy.getTime() ? '<tr><td colspan="7" class="sin-pedidos-hoy">Sin pedidos hoy</td></tr>' : ''}</tbody>
             </table>
         </section>
     `).join('');

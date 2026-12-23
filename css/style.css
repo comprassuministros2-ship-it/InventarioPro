@@ -4400,6 +4400,68 @@ body {
     color: #94a3b8;
 }
 
+.badge-robot {
+    display: inline-flex;
+    padding: .28rem .6rem;
+    border-radius: 999px;
+    font-size: .65rem;
+    font-weight: 800;
+    margin-left: .4rem;
+}
+
+.badge-robot.pendiente {
+    background: #e2e8f0;
+    color: #475569;
+}
+
+.badge-robot.en-preparacion {
+    background: #fef3c7;
+    color: #b45309;
+}
+
+.badge-robot.entregado {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.badge-robot.rechazado {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+[data-theme="dark"] .badge-robot.pendiente {
+    background: #475569;
+    color: #e2e8f0;
+}
+
+[data-theme="dark"] .badge-robot.en-preparacion {
+    background: #b45309;
+    color: #fef3c7;
+}
+
+[data-theme="dark"] .badge-robot.entregado {
+    background: #15803d;
+    color: #dcfce7;
+}
+
+[data-theme="dark"] .badge-robot.rechazado {
+    background: #b91c1c;
+    color: #fee2e2;
+}
+
+.sin-pedidos-hoy {
+    display: block;
+    padding: 1rem;
+    text-align: center;
+    color: #94a3b8;
+    font-size: .85rem;
+    font-style: italic;
+}
+
+[data-theme="dark"] .sin-pedidos-hoy {
+    color: #64748b;
+}
+
 .pedidos-acciones {
     display: flex;
     gap: .5rem;
