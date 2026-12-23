@@ -703,9 +703,8 @@ function renderizarArticulos(datos) {
     const contenedor = document.getElementById("contenedorInventario");
     if (!contenedor) return;
 
-    // Filtro: el inventario general NO muestra los de Calle 3
-    datos = datos.filter(item => String(item.ubicacion || '').trim() !== 'Calle 3');
-
+    // Per CLAUDE.md regla 2: los artículos de Calle 3 se ven en Inventario General.
+    // Solo se ocultan visualmente en la pestaña "Depósito Calle 3" (ruta separada).
     renderizarInventarioAgrupado(datos, contenedor);
 }
 
@@ -948,10 +947,10 @@ function renderizarTarjetaAgrupada(item) {
             </div>
             <div class="inventario-card-content">
                 <h3 class="inventario-card-name">${escapeHtml(item.articulo)}</h3>
-                <span class="inventario-card-category">${escapeHtml(item.categoriaID || '—')}</span>
                 <div class="inventario-card-stock-row">
-                    <span class="inventario-card-stock ${stockClase}">${stock} ${escapeHtml(item.unidadMedida || 'unidades')}</span>
-                    <span class="inventario-card-location ${ubicacionClass}">${escapeHtml(ubicacion)}</span>
+                    <span class="inventario-card-stock-number ${stockClase}">${stock}</span>
+                    <span class="inventario-card-stock-unit">${escapeHtml(item.unidadMedida || 'unidades')}</span>
+                    ${ubicacion !== 'Central' ? `<span class="inventario-card-location ${ubicacionClass}">${escapeHtml(ubicacion)}</span>` : ''}
                 </div>
             </div>
         </article>
