@@ -4133,7 +4133,7 @@ function agruparPedidosPorDia(pedidos) {
     const grupos = new Map();
     const hoy = inicioDiaPedido();
     [...(Array.isArray(pedidos) ? pedidos : [])].sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0)).forEach(p => {
-        const fecha = (p.estado === 'Pendiente') ? hoy : fechaLocalPedido(p);
+        const fecha = fechaLocalPedido(p);
         if (!fecha) return;
         const clave = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`;
         if (!grupos.has(clave)) grupos.set(clave, { fecha, pedidos: [] });
@@ -4155,7 +4155,7 @@ function formatearFechaDia(fecha) {
     const ayer = new Date(hoy);
     ayer.setDate(ayer.getDate() - 1);
     const fechaTxt = dia.toLocaleDateString('es-AR', { day: 'numeric', month: 'long' });
-    if (dia.getTime() === hoy.getTime()) return `HOY · ${fechaTxt}`;
+    if (dia.getTime() === hoy.getTime()) return `HOY · ${dia.toLocaleDateString('es-AR', { weekday: 'long' }).toLowerCase()} ${fechaTxt}`;
     if (dia.getTime() === ayer.getTime()) return `AYER · ${fechaTxt}`;
     return `${dia.toLocaleDateString('es-AR', { weekday: 'long' }).toUpperCase()} · ${fechaTxt}`;
 }
@@ -4178,6 +4178,7 @@ function renderizarResumenSeguimiento() {
 function renderizarHojaSeguimiento() {
     const contenedor = document.getElementById('contenedorHojaSeguimiento');
     if (!contenedor) return;
+    const hoy = inicioDiaPedido();
     renderizarResumenSeguimiento();
     const porFecha = filtrarPedidosPorFecha(pedidosCache, filtroFechaSeguimiento);
     const porEstado = filtrarPedidosPorEstado(porFecha, filtroEstadoSeguimiento);
@@ -4189,12 +4190,14 @@ function renderizarHojaSeguimiento() {
 
     contenedor.innerHTML = agruparPedidosPorDia(filtrados).map(grupo => `
         <section class="pedidos-grupo-dia">
-            <h2 class="pedidos-grupo-titulo">${escapeHtml(formatearFechaDia(grupo.fecha))}</h2>
+            <h2 class="pedidos-grupo-titulo${grupo.fecha.getTime() === hoy.getTime() ? ' pedidos-grupo-hoy' : ''}">${escapeHtml(formatearFechaDia(grupo.fecha))}</h2>
             <table class="pedidos-tabla-seguimiento">
                 <thead><tr><th>FECHA</th><th>DIRECCIÓN</th><th>SOLICITANTE</th><th>ITEMS</th><th>UNIDADES</th><th>ESTADO</th><th>ACCIONES</th></tr></thead>
                 <tbody>${grupo.pedidos.map(p => {
                     const fecha = p.fecha ? new Date(p.fecha) : null;
                     const hora = fecha && !Number.isNaN(fecha.getTime()) ? fecha.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '—';
+                    const fp = fechaLocalPedido(p);
+                    const esPendienteViejo = esPendiente && fp && fp.getTime() !== hoy.getTime();
                     const items = (p.items || []).map(item => `${escapeHtml(item.articuloNombre || 'Artículo')} (${Number(item.cantidad) || 0} ud.)`).join(', ') || 'Sin artículos';
                     const unidades = Number(p.totalUnidades) || (p.items || []).reduce((suma, item) => suma + (Number(item.cantidad) || 0), 0);
                     const estadoClase = normalizarTexto(p.estado || '').replace(/\s+/g, '-');
@@ -4222,7 +4225,7 @@ function renderizarHojaSeguimiento() {
                         : '';
 
                     const acciones = `${btnVer}${btnConfirmar}${btnVerPdf}${btnRegenerar}${btnPdf}`;
-                    return `<tr data-pedido-id="${escapeHtml(p.id)}"><td><span class="pedidos-fecha-hora">${escapeHtml(hora)}</span></td><td><strong class="pedidos-direccion">${escapeHtml(p.direccion || 'Sin dirección')}</strong><span class="pedidos-codigo">${escapeHtml(p.nota || `#${p.id}`)}</span></td><td>${escapeHtml(p.director || '—')}</td><td><span class="pedidos-items-resumen">${items}</span></td><td><strong class="pedidos-unidades">${unidades}</strong><span class="pedidos-unidades-label">ud.</span></td><td><span class="badge-estado ${estadoClase}">${escapeHtml(p.estado || 'Sin estado')}</span></td><td><div class="pedidos-acciones">${acciones}</div></td></tr>`;
+                    return `<tr data-pedido-id="${escapeHtml(p.id)}"><td><span class="pedidos-fecha-hora">${escapeHtml(hora)}</span>${esPendienteViejo ? `<span class="badge-pendiente-viejo">Pendiente ${fp.getDate()}/${String(fp.getMonth()+1).padStart(2,'0')}</span>` : ''}</td><td><strong class="pedidos-direccion">${escapeHtml(p.direccion || 'Sin dirección')}</strong><span class="pedidos-codigo">${escapeHtml(p.nota || `#${p.id}`)}</span></td><td>${escapeHtml(p.director || '—')}</td><td><span class="pedidos-items-resumen">${items}</span></td><td><strong class="pedidos-unidades">${unidades}</strong><span class="pedidos-unidades-label">ud.</span></td><td><span class="badge-estado ${estadoClase}">${escapeHtml(p.estado || 'Sin estado')}</span></td><td><div class="pedidos-acciones">${acciones}</div></td></tr>`;
                 }).join('')}</tbody>
             </table>
         </section>
