@@ -4132,7 +4132,6 @@ function calcularContadoresEstado(pedidos) {
 function agruparPedidosPorDia(pedidos) {
     const grupos = new Map();
     const hoy = inicioDiaPedido();
-    const hoyClave = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
     [...(Array.isArray(pedidos) ? pedidos : [])].sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0)).forEach(p => {
         const fecha = (p.estado === 'Pendiente') ? hoy : fechaLocalPedido(p);
         if (!fecha) return;
