@@ -4197,7 +4197,7 @@ function renderizarHojaSeguimiento() {
                     const fecha = p.fecha ? new Date(p.fecha) : null;
                     const hora = fecha && !Number.isNaN(fecha.getTime()) ? fecha.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '—';
                     const fp = fechaLocalPedido(p);
-                    const esPendienteViejo = esPendiente && fp && fp.getTime() !== hoy.getTime();
+                    const esPendienteViejo = (p.estado === 'Pendiente') && fp && fp.getTime() !== hoy.getTime();
                     const items = (p.items || []).map(item => `${escapeHtml(item.articuloNombre || 'Artículo')} (${Number(item.cantidad) || 0} ud.)`).join(', ') || 'Sin artículos';
                     const unidades = Number(p.totalUnidades) || (p.items || []).reduce((suma, item) => suma + (Number(item.cantidad) || 0), 0);
                     const estadoClase = normalizarTexto(p.estado || '').replace(/\s+/g, '-');
