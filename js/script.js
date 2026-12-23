@@ -4132,6 +4132,7 @@ function calcularContadoresEstado(pedidos) {
 function agruparPedidosPorDia(pedidos) {
     const grupos = new Map();
     const hoy = inicioDiaPedido();
+    const hoyClave = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
     [...(Array.isArray(pedidos) ? pedidos : [])].sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0)).forEach(p => {
         const fecha = (p.estado === 'Pendiente') ? hoy : fechaLocalPedido(p);
         if (!fecha) return;
@@ -4139,7 +4140,14 @@ function agruparPedidosPorDia(pedidos) {
         if (!grupos.has(clave)) grupos.set(clave, { fecha, pedidos: [] });
         grupos.get(clave).pedidos.push(p);
     });
-    return [...grupos.values()];
+    // Ordenar grupos: HOY siempre arriba, luego el resto por fecha descendente
+    return [...grupos.values()].sort((a, b) => {
+        const aEsHoy = a.fecha.getTime() === hoy.getTime();
+        const bEsHoy = b.fecha.getTime() === hoy.getTime();
+        if (aEsHoy && !bEsHoy) return -1;
+        if (!aEsHoy && bEsHoy) return 1;
+        return b.fecha.getTime() - a.fecha.getTime();
+    });
 }
 
 function formatearFechaDia(fecha) {
