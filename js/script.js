@@ -820,7 +820,7 @@ function renderizarInventarioAgrupado(datos, contenedor) {
 
         // Mosaico "+N más" para móvil
         let mosaicoHtml = '';
-        if (hayMas) {
+        if (hayMas && !categoriaExpandida) {
             mosaicoHtml = `
                 <article class="inventario-categoria-mosaico" data-categoria="${escapeHtml(cat)}" tabindex="0" role="button" aria-label="Ver ${itemsOcultos.length} artículos más de ${escapeHtml(cat)}">
                     <span class="mosaico-contenido">+${itemsOcultos.length} más</span>
@@ -871,10 +871,15 @@ function renderizarInventarioAgrupado(datos, contenedor) {
 
     // Event listener para mosaico "+N más" (mobile)
     contenedor.querySelectorAll('.inventario-categoria-mosaico').forEach(mosaico => {
-        mosaico.addEventListener('click', function() {
+        mosaico.addEventListener('click', function(e) {
+            e.stopPropagation();
             const cat = this.dataset.categoria;
             const btn = contenedor.querySelector(`.inventario-categoria-toggle[data-categoria="${cat}"]`);
-            if (btn) btn.click();
+            const grid = document.getElementById(`grid-${cat}`);
+            if (btn && grid) {
+                toggleCategoria(cat, grid, btn, true); // Siempre expandir, nunca toggle
+                renderizarInventarioAgrupado(datos, contenedor); // Re-render: muestra todos los items y oculta el mosaico
+            }
         });
         mosaico.addEventListener('keydown', function(e) {
             if (e.key === 'Enter' || e.key === ' ') {
