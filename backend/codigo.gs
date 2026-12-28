@@ -3098,14 +3098,6 @@ function importarPedidosExternos() {
           continue;
         }
 
-        const esPendiente = estadoRaw.includes("pendiente");
-        const esListo = estadoRaw.includes("listo para entregar");
-
-        if (!esPendiente && !esListo) {
-          saltados++;
-          continue;
-        }
-
         const notaNorm = notaExterna.trim().toLowerCase();
 
         if (notasExistentes.has(notaNorm)) {
