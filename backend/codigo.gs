@@ -3034,9 +3034,27 @@ function importarPedidosExternos() {
   const ERRORES = [];
 
   try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const hojaPedidos = ss.getSheetByName(HOJA_DESTINO_NOMBRE);
+
+    if (!hojaPedidos) {
+      throw new Error(
+        "No se encontró la hoja '" + HOJA_DESTINO_NOMBRE + "' en el spreadsheet actual"
+      );
+    }
+
+    // ---------- 1. Leer hoja externa por encabezados (no por índices fijos) ----------
     const ssExterno = SpreadsheetApp.openById(ID_EXTERNO_SEGUIMIENTO);
     const hojaExterna = ssExterno.getSheets()[0];
-    const datosExternos = hojaExterna.getDataRange().getDisplayValues();
+    const ultimaColExterna = hojaExterna.getLastColumn();
+    const encabezados = hojaExterna.getRange(1, 1, 1, ultimaColExterna).getValues()[0];
+    const colMap = {};
+    encabezados.forEach(function(h, idx) {
+      const nombre = normalizarTexto(String(h || ""));
+      if (nombre) colMap[nombre] = idx;
+    });
+
+    const datosExternos = hojaExterna.getDataRange().getValues();
 
     if (datosExternos.length <= 1) {
       return {
@@ -3048,66 +3066,139 @@ function importarPedidosExternos() {
       };
     }
 
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const hojaPedidos = ss.getSheetByName(HOJA_DESTINO_NOMBRE);
-
-    if (!hojaPedidos) {
-      throw new Error(
-        "No se encontró la hoja '" + HOJA_DESTINO_NOMBRE + "' en el spreadsheet actual"
-      );
+    // ---------- 2. Helpers ----------
+    function normalizarTexto(texto) {
+      return String(texto || "")
+        .trim()
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
     }
 
+    function estadoEsValido(estadoRaw) {
+      const e = normalizarTexto(estadoRaw);
+      return e === "pendiente" || e === "en preparacion";
+    }
+
+    function getCol(fila, nombre) {
+      const idx = colMap[nombre];
+      return idx !== undefined && fila[idx] !== undefined ? fila[idx] : "";
+    }
+
+    function parsearFechaExterna(fechaRaw) {
+      if (fechaRaw instanceof Date) {
+        return fechaRaw.getFullYear() + "-" +
+          String(fechaRaw.getMonth() + 1).padStart(2, "0") + "-" +
+          String(fechaRaw.getDate()).padStart(2, "0");
+      }
+      const s = String(fechaRaw || "").trim();
+      const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+      if (m) {
+        return m[3] + "-" + String(m[2]).padStart(2, "0") + "-" + String(m[1]).padStart(2, "0");
+      }
+      return s;
+    }
+
+    // ---------- 3. Cargar estado actual de la hoja local Pedidos ----------
     const datosPedidos = hojaPedidos.getDataRange().getValues();
     const notasExistentes = new Set();
+    const filasRobot = []; // { fila, notaNorm, tienePdf, direccionVacia }
 
     for (let i = 1; i < datosPedidos.length; i++) {
-      const nota = String(datosPedidos[i][1] || "").trim().toLowerCase();
-      if (nota) notasExistentes.add(nota);
+      const fila = datosPedidos[i];
+      const nota = String(fila[1] || "").trim();
+      const pdfRemito = String(fila[7] || "").trim();      // Columna H (índice 7)
+      const direccion = String(fila[2] || "").trim();       // Columna C
+      const referencia = String(fila[4] || "").trim();      // Columna E
+
+      if (!nota) continue;
+
+      const notaNorm = normalizarTexto(nota);
+      notasExistentes.add(notaNorm);
+
+      const esRobot = referencia.indexOf("Importado:") === 0;
+      if (esRobot) {
+        filasRobot.push({
+          fila: i + 1,
+          notaNorm: notaNorm,
+          tienePdf: pdfRemito.indexOf("http") === 0,
+          direccionVacia: !direccion || direccion.toLowerCase() === "sin dirección"
+        });
+      }
     }
 
-    const filasParaInsertar = [];
-    let duplicados = 0;
-    let saltados = 0;
-
-    const hojaEst = ss.getSheetByName("Estructura");
+    // ---------- 4. Cargar directores de Estructura (o Lista_Oficial) ----------
     const directoresCache = {};
+    const hojaEst = ss.getSheetByName("Estructura") || ss.getSheetByName("Lista_Oficial");
     if (hojaEst) {
       const datosEst = hojaEst.getDataRange().getValues();
       for (let i = 1; i < datosEst.length; i++) {
         const nombre = String(datosEst[i][1] || "").trim();
-        const director = String(datosEst[i][6] || "").trim();
+        const director = String(datosEst[i][6] || "").trim(); // Columna G
         if (nombre) {
-          directoresCache[normalizarNombreDireccion(nombre)] = director;
+          directoresCache[normalizarTexto(nombre)] = director;
         }
       }
     }
+
+    // ---------- 5. Procesar filas externas ----------
+    const notasExternas = new Set();     // notas que aparecen en la hoja externa
+    const estadoPorNota = new Map();     // nota normalizada -> estado normalizado
+    const filasParaInsertar = [];
+    let duplicados = 0;
+    let saltados = 0;
 
     for (let i = 1; i < datosExternos.length; i++) {
       const fila = datosExternos[i];
 
       try {
-        const fechaInicioRaw = fila[0];
-        const notaExterna = String(fila[1] || "").trim();
-        const categoria = String(fila[2] || "").trim();
-        const destino = String(fila[3] || "").trim();
-        const estadoRaw = String(fila[4] || "").trim().toLowerCase();
-        const linkRemito = String(fila[6] || "").trim();
+        const fechaInicioRaw = getCol(fila, "fecha de inicio");
+        const notaExterna = String(getCol(fila, "pedido por nota") || "").trim();
+        const categoria = String(getCol(fila, "categoria") || "").trim();
+        const destino = String(getCol(fila, "destino") || "").trim();
+        const estadoRaw = String(getCol(fila, "estado") || "").trim();
+        const linkRemito = String(getCol(fila, "link") || "").trim();
 
         if (!notaExterna) {
           saltados++;
           continue;
         }
 
-        const notaNorm = notaExterna.trim().toLowerCase();
+        const notaNorm = normalizarTexto(notaExterna);
+        const estadoNorm = normalizarTexto(estadoRaw);
 
-        if (notasExistentes.has(notaNorm)) {
-          duplicados++;
+        notasExternas.add(notaNorm);
+        estadoPorNota.set(notaNorm, estadoNorm);
+
+        // Filtro de estado: solo pendiente o en preparacion
+        if (!estadoEsValido(estadoRaw)) {
+          saltados++;
           continue;
         }
 
-        const directorDestino = directoresCache[normalizarNombreDireccion(destino)] || "";
+        // Validar Destino (Dirección)
+        if (!destino) {
+          ERRORES.push("Fila " + (i + 1) + ": Destino vacío para nota '" + notaExterna + "'");
+          saltados++;
+          continue;
+        }
 
-        const fechaPedido = construirFecha(fechaInicioRaw);
+        // ¿Ya existe localmente?
+        if (notasExistentes.has(notaNorm)) {
+          duplicados++;
+          // Si la fila local (robot) tiene "Sin dirección" y ahora hay Destino válido, corregirla
+          for (let r = 0; r < filasRobot.length; r++) {
+            if (filasRobot[r].notaNorm === notaNorm && filasRobot[r].direccionVacia && !filasRobot[r].tienePdf) {
+              hojaPedidos.getRange(filasRobot[r].fila, 3).setValue(destino);
+              filasRobot[r].direccionVacia = false;
+              break;
+            }
+          }
+          continue;
+        }
+
+        const directorDestino = directoresCache[normalizarTexto(destino)] || "";
+        const fechaPedido = construirFecha(parsearFechaExterna(fechaInicioRaw));
         const referencia = categoria
           ? "Importado: " + categoria
           : "Importado: Sin categoría";
@@ -3131,8 +3222,7 @@ function importarPedidosExternos() {
       }
     }
 
-    let importados = 0;
-
+    // ---------- 6. Insertar nuevas filas ----------
     if (filasParaInsertar.length > 0) {
       const ultimaFila = hojaPedidos.getLastRow();
 
@@ -3144,7 +3234,25 @@ function importarPedidosExternos() {
       );
 
       rangoDestino.setValues(filasParaInsertar);
-      importados = filasParaInsertar.length;
+    }
+    const importados = filasParaInsertar.length;
+
+    // ---------- 7. Limpieza: borrar filas del robot cuyo estado externo NO es permitido ----------
+    const filasParaBorrar = [];
+    for (let r = filasRobot.length - 1; r >= 0; r--) {
+      const fr = filasRobot[r];
+      const est = estadoPorNota.get(fr.notaNorm);
+      // Solo borrar si la nota está en la hoja externa y su estado externo NO es permitido
+      if (est !== undefined && est !== "pendiente" && est !== "en preparacion") {
+        // No borrar si tiene PDF_Remito que empiece con http
+        if (fr.tienePdf) continue;
+        filasParaBorrar.push(fr.fila);
+      }
+    }
+
+    // Borrar de abajo hacia arriba (filasParaBorrar ya está ordenada de mayor a menor)
+    for (let k = 0; k < filasParaBorrar.length; k++) {
+      hojaPedidos.deleteRow(filasParaBorrar[k]);
     }
 
     return {
@@ -3188,6 +3296,128 @@ function configurarTrigger15Minutos() {
     .create();
 
   console.log("Trigger de 15 minutos configurado correctamente.");
+}
+
+// ============================================================
+// 14. LIMPIEZA DE HOJAS DE PEDIDOS
+// ============================================================
+
+/**
+ * Borra el contenido (filas de datos) de las hojas de pedidos, conservando
+ * los encabezados (fila 1). Hace una copia de respaldo de cada hoja antes
+ * de limpiar. No toca la hoja externa de Ailín.
+ *
+ * @param {Object} opciones
+ * @param {boolean} [opciones.hacerBackup=false] si es true, crea respaldo antes de limpiar
+ * @return {Object} { exito, resultados }
+ */
+function limpiarHojasPedidos(opciones) {
+  opciones = opciones || {};
+  const hacerBackup = opciones.hacerBackup === true; // default: false
+  const hojas = ["Pedidos", "Detalle_Pedido"]; // hojas de pedidos a limpiar
+  const resultados = [];
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const timestamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyyMMdd_HHmmss");
+
+  hojas.forEach(function (nombreHoja) {
+    const hoja = ss.getSheetByName(nombreHoja);
+    if (!hoja) {
+      resultados.push({ hoja: nombreHoja, accion: "omitida", motivo: "no existe" });
+      return;
+    }
+
+    // 1. Respaldo antes de borrar (copia de la hoja entera)
+    if (hacerBackup) {
+      try {
+        const copia = hoja.copyTo(ss);
+        copia.setName("Pedidos_Backup_" + timestamp + "_" + nombreHoja);
+      } catch (e) {
+        resultados.push({ hoja: nombreHoja, accion: "backup_fallido", error: e.message });
+      }
+    }
+
+    // 2. Borrar solo filas de datos, conservar encabezados (fila 1)
+    const ultimaFila = hoja.getLastRow();
+    const ultimaCol = hoja.getLastColumn();
+    if (ultimaFila > 1) {
+      hoja.getRange(2, 1, ultimaFila - 1, ultimaCol).clearContent();
+      resultados.push({ hoja: nombreHoja, accion: "limpiada", filasBorradas: ultimaFila - 1 });
+    } else {
+      resultados.push({ hoja: nombreHoja, accion: "ya_vacia", filasBorradas: 0 });
+    }
+  });
+
+  console.log("LIMPIEZA PEDIDOS: " + JSON.stringify(resultados));
+  return { exito: true, resultados: resultados };
+}
+
+// ============================================================
+// 15. LISTADO Y BORRADO DE HOJAS DE BACKUP
+// ============================================================
+
+/**
+ * Lista por consola las pestañas cuyo nombre empieza con Pedidos_Backup_ o
+ * Detalle_Pedido_Backup_, con su cantidad total.
+ */
+function listarHojasBackup() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const hojas = ss.getSheets();
+  const prefijos = ["Pedidos_Backup_", "Detalle_Pedido_Backup_"];
+  const backups = hojas.filter(function (hoja) {
+    return prefijos.some(function (p) {
+      return hoja.getName().indexOf(p) === 0;
+    });
+  });
+  backups.forEach(function (hoja) {
+    console.log("BACKUP: " + hoja.getName());
+  });
+  console.log("LISTAR BACKUPS: total=" + backups.length);
+  return backups.map(function (h) { return h.getName(); });
+}
+
+/**
+ * Borra todas las pestañas cuyo nombre empieza con Pedidos_Backup_ o
+ * Detalle_Pedido_Backup_. Nunca deja el spreadsheet sin hojas (si no se
+ * puede borrar ninguna sin quedarse vacío, no borra nada).
+ * Devuelve { borradas: N, conservadas: M }.
+ */
+function borrarHojasBackup() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const hojas = ss.getSheets();
+  const prefijos = ["Pedidos_Backup_", "Detalle_Pedido_Backup_"];
+
+  const aBorrar = hojas.filter(function (hoja) {
+    return prefijos.some(function (p) {
+      return hoja.getName().indexOf(p) === 0;
+    });
+  });
+
+  const totalHojas = hojas.length;
+  const borrables = aBorrar.length;
+
+  // No dejar el spreadsheet sin ninguna hoja
+  if (totalHojas - borrables < 1) {
+    console.log("BORRAR BACKUPS: no se puede borrar, quedaría sin hojas");
+    return { borradas: 0, conservadas: totalHojas };
+  }
+
+  let borradas = 0;
+  // Recorrer de atrás hacia adelante para no invalidar referencias
+  for (let i = hojas.length - 1; i >= 0; i--) {
+    const nombre = hojas[i].getName();
+    const esBackup = prefijos.some(function (p) {
+      return nombre.indexOf(p) === 0;
+    });
+    if (esBackup) {
+      ss.deleteSheet(hojas[i]);
+      borradas++;
+    }
+  }
+
+  const conservadas = ss.getSheets().length;
+  console.log("BORRAR BACKUPS: borradas=" + borradas + ", conservadas=" + conservadas);
+  return { borradas: borradas, conservadas: conservadas };
 }
 
 // ============================================================
