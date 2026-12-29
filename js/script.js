@@ -714,12 +714,27 @@ function renderizarArticulos(datos) {
  * @param {HTMLElement} contenedor - Contenedor principal (#contenedorInventario)
  */
 function renderizarInventarioAgrupado(datos, contenedor) {
-    // Agrupar por categoriaID
+    // Agrupar por categoría, colapsando variantes/typografía conocida en una
+    // sola tarjeta (p. ej. "Seguridad Vial" y "Seguridad Viall" son la misma).
+    const ALIAS_CATEGORIA = {
+        "seguridad viall": "seguridad vial",
+    };
+    const NOMBRE_CATEGORIA = {
+        "seguridad vial": "Seguridad Vial",
+    };
+
+    function claveCategoria(cat) {
+        return ALIAS_CATEGORIA[normalizarTexto(cat || "")] || normalizarTexto(cat || "");
+    }
+
     const grupos = {};
     datos.forEach(item => {
-        const cat = (item.categoriaID || 'Sin categoría').trim();
-        if (!grupos[cat]) grupos[cat] = [];
-        grupos[cat].push(item);
+        const catRaw = (item.categoriaID || 'Sin categoría').trim();
+        const cat = claveCategoria(catRaw);
+        if (!grupos[cat]) {
+            grupos[cat] = { items: [], nombre: NOMBRE_CATEGORIA[cat] || catRaw };
+        }
+        grupos[cat].items.push(item);
     });
 
     // Ordenar categorías alfabéticamente
@@ -756,7 +771,7 @@ function renderizarInventarioAgrupado(datos, contenedor) {
     let html = '<div class="inventario-categorias-container">';
 
     categoriasOrdenadas.forEach(cat => {
-        const items = grupos[cat];
+        const items = grupos[cat].items;
         if (!items.length) return; // No mostrar categorías vacías
 
         const totalEnCat = items.length;
@@ -831,7 +846,7 @@ function renderizarInventarioAgrupado(datos, contenedor) {
             <section class="inventario-categoria-seccion" data-categoria="${escapeHtml(cat)}">
                 <header class="inventario-categoria-header" role="heading" aria-level="2">
                     <div class="inventario-categoria-titulo">
-                        <span class="categoria-nombre">${escapeHtml(cat)}</span>
+                        <span class="categoria-nombre">${escapeHtml(grupos[cat].nombre)}</span>
                         <span class="categoria-contador">${totalEnCat} artículo${totalEnCat !== 1 ? 's' : ''}</span>
                         <div class="categoria-badges">${badgesHtml}</div>
                     </div>
