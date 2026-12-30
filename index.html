@@ -720,20 +720,10 @@
                             </div>
                         </div>
 
-                        <div class="pedidos-filtros">
-                            <div class="pedidos-filtros-fecha" role="group" aria-label="Filtrar por fecha">
-                                <button type="button" class="pedidos-chip activo" data-filtro-fecha="hoy">Hoy</button>
-                                <button type="button" class="pedidos-chip" data-filtro-fecha="semana">Esta semana</button>
-                                <button type="button" class="pedidos-chip" data-filtro-fecha="todos">Todos</button>
-                            </div>
-                            <div class="pedidos-filtros-estado" role="group" aria-label="Filtrar por estado">
-                                <button type="button" class="pedidos-chip pedidos-chip-estado" data-filtro-estado="Pendiente">
-                                    <span class="pedidos-punto pendiente"></span>Pendientes <strong id="contadorPendientes">0</strong>
-                                </button>
-                                <button type="button" class="pedidos-chip pedidos-chip-estado" data-filtro-estado="Confirmado">
-                                    <span class="pedidos-punto confirmado"></span>Confirmados hoy <strong id="contadorConfirmadosHoy">0</strong>
-                                </button>
-                            </div>
+                        <div class="pedidos-filtros" role="group" aria-label="Filtrar seguimiento">
+                            <button type="button" class="pedidos-chip activo" data-filtro-seguimiento="hoy">HOY</button>
+                            <button type="button" class="pedidos-chip" data-filtro-seguimiento="pendientes">PENDIENTES</button>
+                            <button type="button" class="pedidos-chip" data-filtro-seguimiento="todos">TODOS</button>
                         </div>
 
                         <!-- Grid Master-Detail: Izquierda=Lista, Derecha=Detalle (sticky) -->

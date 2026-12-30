@@ -3270,13 +3270,10 @@ async function manejarAccionPedido(accion, pedido) {
                 mostrarToast('Pedido confirmado. Remito PDF generado.', 'exito');
             }
 
-            // Redirigir a pestaña "Confirmados" (seguimiento con filtro estado=Confirmado)
+            // Redirigir a pestaña de seguimiento (todos los pedidos)
             cambiarTabPedidos('seguimiento');
-            // Activar filtro estado "Confirmado"
-            filtroEstadoSeguimiento = 'Confirmado';
-            document.querySelectorAll('[data-filtro-estado]').forEach(chip => {
-                chip.classList.toggle('activo', chip.dataset.filtroEstado === 'Confirmado');
-            });
+            filtroSeguimiento = 'todos';
+            renderizarHojaSeguimiento();
 
             await cargarListaPedidos();
             await cargarArticulos();
@@ -3586,8 +3583,7 @@ function renderizarCarrito() {
 
 function configurarPedidos() {
     document.querySelectorAll('[data-tab-pedidos]').forEach(btn => btn.addEventListener('click', () => cambiarTabPedidos(btn.dataset.tabPedidos)));
-    document.querySelectorAll('[data-filtro-fecha]').forEach(btn => btn.addEventListener('click', () => { filtroFechaSeguimiento = btn.dataset.filtroFecha; document.querySelectorAll('[data-filtro-fecha]').forEach(chip => chip.classList.toggle('activo', chip === btn)); renderizarHojaSeguimiento(); }));
-    document.querySelectorAll('[data-filtro-estado]').forEach(btn => btn.addEventListener('click', () => { filtroEstadoSeguimiento = filtroEstadoSeguimiento === btn.dataset.filtroEstado ? 'todos' : btn.dataset.filtroEstado; document.querySelectorAll('[data-filtro-estado]').forEach(chip => chip.classList.toggle('activo', chip.dataset.filtroEstado === filtroEstadoSeguimiento)); renderizarHojaSeguimiento(); }));
+    document.querySelectorAll('[data-filtro-seguimiento]').forEach(btn => btn.addEventListener('click', () => { filtroSeguimiento = btn.dataset.filtroSeguimiento; document.querySelectorAll('[data-filtro-seguimiento]').forEach(chip => chip.classList.toggle('activo', chip === btn)); renderizarHojaSeguimiento(); }));
     const form = document.getElementById('formPedido');
     if (form) form.addEventListener('submit', manejarSubmitPedido);
 
@@ -4062,8 +4058,7 @@ function autocompletarDirectorPorDireccion(direccion) {
 // ============================================================
 // 19. PEDIDOS — Pestañas, seguimiento y cantidades del carrito
 // ============================================================
-let filtroFechaSeguimiento = 'hoy';
-let filtroEstadoSeguimiento = 'todos';
+let filtroSeguimiento = 'hoy';
 let filtroBusquedaPedidos = '';
 
 function filtrarPedidosPorBusqueda(pedidos, termino) {
@@ -4106,8 +4101,8 @@ function inicioDiaPedido(fecha = new Date()) {
     return new Date(fecha.getFullYear(), fecha.getMonth(), fecha.getDate());
 }
 
-// ✅ Filtro por fecha: hoy muestra solo pedidos de hoy; semana muestra esta semana
-function filtrarPedidosPorFecha(pedidos, filtro) {
+// ✅ Filtro único de seguimiento: hoy | pendientes | todos
+function filtrarPedidosSeguimiento(pedidos, filtro) {
     const lista = Array.isArray(pedidos) ? pedidos : [];
     if (filtro === 'todos') return lista;
     const hoy = inicioDiaPedido();
@@ -4117,20 +4112,10 @@ function filtrarPedidosPorFecha(pedidos, filtro) {
             return fecha && fecha.getTime() === hoy.getTime();
         });
     }
-    if (filtro === 'semana') {
-        const lunes = new Date(hoy);
-        lunes.setDate(lunes.getDate() - ((lunes.getDay() + 6) % 7));
-        return lista.filter(p => {
-            const fecha = fechaLocalPedido(p);
-            return fecha && fecha >= lunes && fecha <= hoy;
-        });
+    if (filtro === 'pendientes') {
+        return lista.filter(p => p.estado === 'Pendiente');
     }
     return lista;
-}
-
-function filtrarPedidosPorEstado(pedidos, estado) {
-    const lista = Array.isArray(pedidos) ? pedidos : [];
-    return !estado || estado === 'todos' ? lista : lista.filter(p => p.estado === estado);
 }
 
 function calcularContadoresEstado(pedidos, soloHoy = false) {
@@ -4189,13 +4174,10 @@ function formatearFechaDia(fecha) {
 function renderizarResumenSeguimiento() {
     const hoy = inicioDiaPedido();
     const datosHoy = calcularContadoresEstado(pedidosCache, true);
-    const datosTodos = calcularContadoresEstado(pedidosCache, false);
     const asignaciones = {
         pedidosPendientesHoy: datosHoy.pendientesHoy,
         pedidosUnidadesHoy: datosHoy.unidadesPendientesHoy,
-        pedidosConfirmadosHoy: datosHoy.confirmadosHoy,
-        contadorPendientes: datosTodos.pendientes,
-        contadorConfirmadosHoy: datosTodos.confirmadosHoy
+        pedidosConfirmadosHoy: datosHoy.confirmadosHoy
     };
     Object.entries(asignaciones).forEach(([id, valor]) => {
         const elemento = document.getElementById(id);
@@ -4208,9 +4190,7 @@ function renderizarHojaSeguimiento() {
     if (!contenedor) return;
     const hoy = inicioDiaPedido();
     renderizarResumenSeguimiento();
-    const porFecha = filtrarPedidosPorFecha(pedidosCache, filtroFechaSeguimiento);
-    const porEstado = filtrarPedidosPorEstado(porFecha, filtroEstadoSeguimiento);
-    const filtrados = filtrarPedidosPorBusqueda(porEstado, filtroBusquedaPedidos);
+    const filtrados = filtrarPedidosPorBusqueda(filtrarPedidosSeguimiento(pedidosCache, filtroSeguimiento), filtroBusquedaPedidos);
     contenedor.innerHTML = agruparPedidosPorDia(filtrados).map(grupo => `
         <section class="pedidos-grupo-dia">
             <h2 class="pedidos-grupo-titulo${grupo.fecha.getTime() === hoy.getTime() ? ' pedidos-grupo-hoy' : ''}">${escapeHtml(formatearFechaDia(grupo.fecha))}</h2>
