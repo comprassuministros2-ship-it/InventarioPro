@@ -3048,17 +3048,31 @@ function importarPedidosExternos() {
     const nombresPestanas = ssExterno.getSheets().map(function(s) { return s.getName(); });
     console.log('importarPedidosExternos pestañas externas:', JSON.stringify(nombresPestanas));
 
-    const PESTANA_OBJETIVO = "Seguimiento Entregas - 2026";
+    const PESTANA_OBJETIVO = "Notas de pedidos & Entregas 2026";
     var hojas = ssExterno.getSheets();
     var hojaExterna = null;
+    // 1) Buscar por nombre (normalizado)
     for (var s = 0; s < hojas.length; s++) {
       if (normalizarTexto(hojas[s].getName()) === normalizarTexto(PESTANA_OBJETIVO)) {
         hojaExterna = hojas[s];
         break;
       }
     }
+    // 2) Fallback: pestaña cuyos encabezados de fila 1 incluyan "pedido por nota" y "estado"
     if (!hojaExterna) {
-      console.warn('importarPedidosExternos: no se encontró pestaña "' + PESTANA_OBJETIVO + '", usando primera: ' + (nombresPestanas[0] || "(ninguna)"));
+      for (var s = 0; s < hojas.length; s++) {
+        var h = hojas[s];
+        var hc = h.getRange(1, 1, 1, h.getLastColumn()).getValues()[0];
+        var hcNorm = hc.map(function(x) { return normalizarTexto(String(x || "")); });
+        if (hcNorm.indexOf("pedido por nota") !== -1 && hcNorm.indexOf("estado") !== -1) {
+          hojaExterna = h;
+          break;
+        }
+      }
+    }
+    // 3) Último recurso: primera pestaña con advertencia
+    if (!hojaExterna) {
+      console.warn('importarPedidosExternos: no se encontró pestaña "' + PESTANA_OBJETIVO + '" ni pestaña con encabezados "pedido por nota"/"estado", usando primera: ' + (nombresPestanas[0] || "(ninguna)"));
       hojaExterna = hojas[0];
     }
     console.log('importarPedidosExternos usando pestaña:', hojaExterna.getName());
