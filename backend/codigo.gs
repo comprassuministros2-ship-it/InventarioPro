@@ -3045,16 +3045,61 @@ function importarPedidosExternos() {
 
     // ---------- 1. Leer hoja externa por encabezados (no por índices fijos) ----------
     const ssExterno = SpreadsheetApp.openById(ID_EXTERNO_SEGUIMIENTO);
-    const hojaExterna = ssExterno.getSheets()[0];
+    const nombresPestanas = ssExterno.getSheets().map(function(s) { return s.getName(); });
+    console.log('importarPedidosExternos pestañas externas:', JSON.stringify(nombresPestanas));
+
+    const PESTANA_OBJETIVO = "Seguimiento Entregas - 2026";
+    var hojas = ssExterno.getSheets();
+    var hojaExterna = null;
+    for (var s = 0; s < hojas.length; s++) {
+      if (normalizarTexto(hojas[s].getName()) === normalizarTexto(PESTANA_OBJETIVO)) {
+        hojaExterna = hojas[s];
+        break;
+      }
+    }
+    if (!hojaExterna) {
+      console.warn('importarPedidosExternos: no se encontró pestaña "' + PESTANA_OBJETIVO + '", usando primera: ' + (nombresPestanas[0] || "(ninguna)"));
+      hojaExterna = hojas[0];
+    }
+    console.log('importarPedidosExternos usando pestaña:', hojaExterna.getName());
+
     const ultimaColExterna = hojaExterna.getLastColumn();
-    const encabezados = hojaExterna.getRange(1, 1, 1, ultimaColExterna).getValues()[0];
+    const encabezadosRaw = hojaExterna.getRange(1, 1, 1, ultimaColExterna).getValues()[0];
     const colMap = {};
-    encabezados.forEach(function(h, idx) {
+    const indicesConocidos = { "fecha de inicio": 0, "pedido por nota": 1, "categoria": 2, "destino": 3, "estado": 4, "fecha de entrega": 5, "link": 6, "anotaciones": 7 };
+    const encabezadosFaltantes = [];
+    encabezadosRaw.forEach(function(h, idx) {
       const nombre = normalizarTexto(String(h || ""));
       if (nombre) colMap[nombre] = idx;
     });
+    ["fecha de inicio", "pedido por nota", "categoria", "destino", "estado", "link"].forEach(function(esp) {
+      if (!(esp in colMap)) {
+        encabezadosFaltantes.push(esp);
+      }
+    });
+    if (encabezadosFaltantes.length > 0) {
+      console.warn('importarPedidosExternos encabezados sin mapear (índices fallback): ' + encabezadosFaltantes.join(", "));
+    }
+
+    function getCol(fila, nombre) {
+      const idx = colMap[nombre];
+      if (idx !== undefined && fila[idx] !== undefined) return fila[idx];
+      const fb = indicesConocidos[nombre];
+      if (fb !== undefined && fila[fb] !== undefined) return fila[fb];
+      return "";
+    }
 
     const datosExternos = hojaExterna.getDataRange().getValues();
+    console.log('importarPedidosExternos filas externas (sin cabecera):', datosExternos.length - 1);
+
+    // Diagnóstico: primeras 5 filas
+    for (var d = 1; d <= Math.min(5, datosExternos.length - 1); d++) {
+      var fd = datosExternos[d];
+      var nd = String(getCol(fd, "pedido por nota") || "").trim();
+      var ed = String(getCol(fd, "estado") || "").trim();
+      var dstd = String(getCol(fd, "destino") || "").trim();
+      console.log('importarPedidosExternos fila ' + (d + 1) + ': nota=' + nd + ' estadoRaw=' + ed + ' estadoNorm=' + normalizarTexto(ed) + ' destino=' + dstd + ' pasaEstado=' + estadoEsValido(ed));
+    }
 
     if (datosExternos.length <= 1) {
       return {
@@ -3147,20 +3192,29 @@ function importarPedidosExternos() {
     const filasParaInsertar = [];
     let duplicados = 0;
     let saltados = 0;
+    const saltadosDetalle = []; // {fila, nota, estadoRaw, destino, motivo}
+
+    function anotarSalto(filaNum, nota, estadoRaw, destino, motivo) {
+      saltados++;
+      if (saltadosDetalle.length < 10) {
+        saltadosDetalle.push({ fila: filaNum, nota: nota, estadoRaw: estadoRaw, destino: destino, motivo: motivo });
+      }
+    }
 
     for (let i = 1; i < datosExternos.length; i++) {
       const fila = datosExternos[i];
+      let fechaInicioRaw = "", notaExterna = "", categoria = "", destino = "", estadoRaw = "", linkRemito = "";
 
       try {
-        const fechaInicioRaw = getCol(fila, "fecha de inicio");
-        const notaExterna = String(getCol(fila, "pedido por nota") || "").trim();
-        const categoria = String(getCol(fila, "categoria") || "").trim();
-        const destino = String(getCol(fila, "destino") || "").trim();
-        const estadoRaw = String(getCol(fila, "estado") || "").trim();
-        const linkRemito = String(getCol(fila, "link") || "").trim();
+        fechaInicioRaw = getCol(fila, "fecha de inicio");
+        notaExterna = String(getCol(fila, "pedido por nota") || "").trim();
+        categoria = String(getCol(fila, "categoria") || "").trim();
+        destino = String(getCol(fila, "destino") || "").trim();
+        estadoRaw = String(getCol(fila, "estado") || "").trim();
+        linkRemito = String(getCol(fila, "link") || "").trim();
 
         if (!notaExterna) {
-          saltados++;
+          anotarSalto(i + 1, notaExterna, estadoRaw, destino, "nota vacía");
           continue;
         }
 
@@ -3172,14 +3226,14 @@ function importarPedidosExternos() {
 
         // Filtro de estado: solo pendiente o en preparacion
         if (!estadoEsValido(estadoRaw)) {
-          saltados++;
+          anotarSalto(i + 1, notaExterna, estadoRaw, destino, "estado inválido: '" + estadoRaw + "'");
           continue;
         }
 
         // Validar Destino (Dirección)
         if (!destino) {
           ERRORES.push("Fila " + (i + 1) + ": Destino vacío para nota '" + notaExterna + "'");
-          saltados++;
+          anotarSalto(i + 1, notaExterna, estadoRaw, destino, "destino vacío");
           continue;
         }
 
@@ -3218,8 +3272,13 @@ function importarPedidosExternos() {
 
       } catch (errFila) {
         ERRORES.push("Fila " + (i + 1) + ": " + errFila.message);
-        saltados++;
+        anotarSalto(i + 1, notaExterna, estadoRaw, destino, "excepción: " + errFila.message);
       }
+    }
+
+    // Diagnóstico: detalle de saltos (primeras 10)
+    if (saltadosDetalle.length > 0) {
+      console.log('importarPedidosExternos saltados detalle (primeras 10):', JSON.stringify(saltadosDetalle));
     }
 
     // ---------- 6. Insertar nuevas filas ----------
