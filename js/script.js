@@ -971,7 +971,7 @@ function renderizarTarjetaAgrupada(item) {
     if (imgData.startsWith('img/')) {
         const urlGitHub = `https://raw.githubusercontent.com/comprassuministros2-ship-it/InventarioPro/main/${imgData}`;
         if (esUrlImagenSegura(urlGitHub)) {
-            contenidoVisual = `<img src="${escapeHtml(urlGitHub)}" alt="${escapeHtml(item.articulo)}" loading="lazy">`;
+            contenidoVisual = `<img src="${escapeHtml(urlGitHub)}" alt="${escapeHtml(item.articulo)}" loading="eager">`;
         }
     } else if (esUrlImagenSegura(imgData)) {
         contenidoVisual = `<img src="${escapeHtml(imgData)}" alt="${escapeHtml(item.articulo)}" loading="lazy" onerror="this.style.display='none';">`;
@@ -4059,9 +4059,9 @@ function renderizarCatalogo(articulosFiltrados) {
             const imgData = (item.imagen || '').trim();
             if (imgData.startsWith('img/')) {
                 const urlGitHub = `https://raw.githubusercontent.com/comprassuministros2-ship-it/InventarioPro/main/${imgData}`;
-                contenidoVisual = `<img src="${escapeHtml(urlGitHub)}" alt="${escapeHtml(item.articulo)}" loading="lazy">`;
+                contenidoVisual = `<img src="${escapeHtml(urlGitHub)}" alt="${escapeHtml(item.articulo)}" loading="eager">`;
             } else if (imgData.startsWith('http://') || imgData.startsWith('https://') || imgData.startsWith('data:image/')) {
-                contenidoVisual = `<img src="${escapeHtml(imgData)}" alt="${escapeHtml(item.articulo)}" loading="lazy" onerror="this.style.display='none'; this.parentElement.querySelector('.catalogo-img-placeholder')?.style.display='flex';">`;
+                contenidoVisual = `<img src="${escapeHtml(imgData)}" alt="${escapeHtml(item.articulo)}" loading="eager" onerror="this.style.display='none'; this.parentElement.querySelector('.catalogo-img-placeholder')?.style.display='flex';">`;
             } else if (imgData !== '') {
                 contenidoVisual = `<span class="catalogo-img-placeholder">${escapeHtml(imgData)}</span>`;
             } else {
