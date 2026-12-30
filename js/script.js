@@ -4158,6 +4158,7 @@ function formatearFechaDia(fecha) {
 function renderizarHojaSeguimiento() {
     const contenedor = document.getElementById('contenedorHojaSeguimiento');
     if (!contenedor) return;
+    const hoy = inicioDiaPedido();
     const filtrados = filtrarPedidosPorBusqueda(filtrarPedidosSeguimiento(pedidosCache, filtroSeguimiento), filtroBusquedaPedidos);
     contenedor.innerHTML = agruparPedidosPorDia(filtrados).map(grupo => `
         <section class="pedidos-grupo-dia">
@@ -4200,7 +4201,7 @@ function renderizarHojaSeguimiento() {
 
                     const acciones = `${btnVer}${btnConfirmar}${btnVerPdf}${btnRegenerar}${btnPdf}`;
                     return `<tr data-pedido-id="${escapeHtml(p.id)}"><td><span class="pedidos-fecha-hora">${escapeHtml(hora)}</span></td><td><strong class="pedidos-direccion">${escapeHtml(p.direccion || 'Sin dirección')}</strong><span class="pedidos-codigo">${escapeHtml(p.nota || `#${p.id}`)}</span></td><td>${escapeHtml(p.director || '—')}</td><td><span class="pedidos-items-resumen">${items}</span></td><td><strong class="pedidos-unidades">${unidades}</strong><span class="pedidos-unidades-label">ud.</span></td><td><span class="badge-estado ${estadoClase}">${escapeHtml(p.estado || 'Sin estado')}</span>${robotBadge}${esPendienteViejo ? `<span class="badge-pendiente-viejo">Pendiente desde ${fp.getDate()}/${String(fp.getMonth()+1).padStart(2,'0')}</span>` : ''}</td><td><div class="pedidos-acciones">${acciones}</div></td></tr>`;
-                }).join('')}</tbody>
+                }).join('') : ''}</tbody>
             </table>
         </section>
     `).join('');
