@@ -3271,7 +3271,7 @@ async function manejarAccionPedido(accion, pedido) {
 
             // Redirigir a pestaña de seguimiento (todos los pedidos)
             cambiarTabPedidos('seguimiento');
-            filtroSeguimiento = 'todos';
+            filtroSeguimiento = 'confirmados';
             renderizarHojaSeguimiento();
 
             await cargarListaPedidos();
@@ -4059,7 +4059,7 @@ function autocompletarDirectorPorDireccion(direccion) {
 // ============================================================
 // 19. PEDIDOS — Pestañas, seguimiento y cantidades del carrito
 // ============================================================
-let filtroSeguimiento = 'hoy';
+let filtroSeguimiento = 'pendientes';
 let filtroBusquedaPedidos = '';
 
 function filtrarPedidosPorBusqueda(pedidos, termino) {
@@ -4105,16 +4105,11 @@ function inicioDiaPedido(fecha = new Date()) {
 // ✅ Filtro único de seguimiento: hoy | pendientes | todos
 function filtrarPedidosSeguimiento(pedidos, filtro) {
     const lista = Array.isArray(pedidos) ? pedidos : [];
-    if (filtro === 'todos') return lista;
-    const hoy = inicioDiaPedido();
-    if (filtro === 'hoy') {
-        return lista.filter(p => {
-            const fecha = fechaLocalPedido(p);
-            return fecha && fecha.getTime() === hoy.getTime();
-        });
-    }
     if (filtro === 'pendientes') {
         return lista.filter(p => p.estado === 'Pendiente');
+    }
+    if (filtro === 'confirmados') {
+        return lista.filter(p => p.estado === 'Confirmado');
     }
     return lista;
 }
@@ -4138,7 +4133,6 @@ function calcularContadoresEstado(pedidos, soloHoy = false) {
 // ✅ RESTAURADO: Pendientes se agrupan bajo HOY
 function agruparPedidosPorDia(pedidos) {
     const grupos = new Map();
-    const hoy = inicioDiaPedido();
     [...(Array.isArray(pedidos) ? pedidos : [])].sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0)).forEach(p => {
         const fecha = fechaLocalPedido(p);
         if (!fecha) return;
@@ -4146,19 +4140,7 @@ function agruparPedidosPorDia(pedidos) {
         if (!grupos.has(clave)) grupos.set(clave, { fecha, pedidos: [] });
         grupos.get(clave).pedidos.push(p);
     });
-    // Siempre incluir grupo HOY aunque esté vacío
-    const hoyClave = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
-    if (!grupos.has(hoyClave)) {
-        grupos.set(hoyClave, { fecha: hoy, pedidos: [] });
-    }
-    // Ordenar grupos: HOY siempre arriba, luego el resto por fecha descendente
-    return [...grupos.values()].sort((a, b) => {
-        const aEsHoy = a.fecha.getTime() === hoy.getTime();
-        const bEsHoy = b.fecha.getTime() === hoy.getTime();
-        if (aEsHoy && !bEsHoy) return -1;
-        if (!aEsHoy && bEsHoy) return 1;
-        return b.fecha.getTime() - a.fecha.getTime();
-    });
+    return [...grupos.values()].sort((a, b) => b.fecha.getTime() - a.fecha.getTime());
 }
 
 function formatearFechaDia(fecha) {
@@ -4176,11 +4158,10 @@ function formatearFechaDia(fecha) {
 function renderizarHojaSeguimiento() {
     const contenedor = document.getElementById('contenedorHojaSeguimiento');
     if (!contenedor) return;
-    const hoy = inicioDiaPedido();
     const filtrados = filtrarPedidosPorBusqueda(filtrarPedidosSeguimiento(pedidosCache, filtroSeguimiento), filtroBusquedaPedidos);
     contenedor.innerHTML = agruparPedidosPorDia(filtrados).map(grupo => `
         <section class="pedidos-grupo-dia">
-            <h2 class="pedidos-grupo-titulo${grupo.fecha.getTime() === hoy.getTime() ? ' pedidos-grupo-hoy' : ''}">${escapeHtml(formatearFechaDia(grupo.fecha))}</h2>
+            <h2 class="pedidos-grupo-titulo">${escapeHtml(formatearFechaDia(grupo.fecha))}</h2>
             <table class="pedidos-tabla-seguimiento">
                 <thead><tr><th>FECHA</th><th>DIRECCIÓN</th><th>SOLICITANTE</th><th>ITEMS</th><th>UNIDADES</th><th>ESTADO</th><th>ACCIONES</th></tr></thead>
                 <tbody>${grupo.pedidos.length > 0 ? grupo.pedidos.map(p => {
@@ -4219,7 +4200,7 @@ function renderizarHojaSeguimiento() {
 
                     const acciones = `${btnVer}${btnConfirmar}${btnVerPdf}${btnRegenerar}${btnPdf}`;
                     return `<tr data-pedido-id="${escapeHtml(p.id)}"><td><span class="pedidos-fecha-hora">${escapeHtml(hora)}</span></td><td><strong class="pedidos-direccion">${escapeHtml(p.direccion || 'Sin dirección')}</strong><span class="pedidos-codigo">${escapeHtml(p.nota || `#${p.id}`)}</span></td><td>${escapeHtml(p.director || '—')}</td><td><span class="pedidos-items-resumen">${items}</span></td><td><strong class="pedidos-unidades">${unidades}</strong><span class="pedidos-unidades-label">ud.</span></td><td><span class="badge-estado ${estadoClase}">${escapeHtml(p.estado || 'Sin estado')}</span>${robotBadge}${esPendienteViejo ? `<span class="badge-pendiente-viejo">Pendiente desde ${fp.getDate()}/${String(fp.getMonth()+1).padStart(2,'0')}</span>` : ''}</td><td><div class="pedidos-acciones">${acciones}</div></td></tr>`;
-                }).join('') : grupo.fecha.getTime() === hoy.getTime() ? '<tr><td colspan="7" class="sin-pedidos-hoy">Sin pedidos hoy</td></tr>' : ''}</tbody>
+                }).join('')}</tbody>
             </table>
         </section>
     `).join('');
