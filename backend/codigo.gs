@@ -3255,7 +3255,7 @@ function importarPedidosExternos() {
       hojaPedidos.deleteRow(filasParaBorrar[k]);
     }
 
-    console.log('importarPedidosExternos:', JSON.stringify({exito: true, importados, duplicados, saltados, errores}));
+    console.log('importarPedidosExternos:', JSON.stringify({exito: true, importados, duplicados, saltados, errores: ERRORES}));
     return {
       exito: true,
       importados: importados,
