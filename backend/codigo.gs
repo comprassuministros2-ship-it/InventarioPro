@@ -3034,7 +3034,7 @@ function importarPedidosExternos() {
   const ERRORES = [];
 
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = SpreadsheetApp.openById("1i0liJds0oc4_VNf2u8u56Z5GvIrtjqpgku4iXUwspVM");
     const hojaPedidos = ss.getSheetByName(HOJA_DESTINO_NOMBRE);
 
     if (!hojaPedidos) {
@@ -3255,6 +3255,7 @@ function importarPedidosExternos() {
       hojaPedidos.deleteRow(filasParaBorrar[k]);
     }
 
+    console.log('importarPedidosExternos:', JSON.stringify({exito: true, importados, duplicados, saltados, errores}));
     return {
       exito: true,
       importados: importados,
@@ -3264,6 +3265,7 @@ function importarPedidosExternos() {
     };
 
   } catch (errGlobal) {
+    console.log('importarPedidosExternos ERROR:', errGlobal.message);
     return {
       exito: false,
       error: "Error global importando pedidos: " + errGlobal.message,
