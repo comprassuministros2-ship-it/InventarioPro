@@ -3136,7 +3136,7 @@ function importarPedidosExternos() {
 
     function estadoEsValido(estadoRaw) {
       const e = normalizarTexto(estadoRaw);
-      return e === "pendiente" || e === "en preparacion";
+      return e === "pendiente" || e === "en preparacion" || e === "listo para entregar";
     }
 
     function getCol(fila, nombre) {

@@ -3068,7 +3068,6 @@ async function cargarPedidos() {
     }
     await cargarListaPedidos();
     renderizarCarrito();
-    renderizarResumenSeguimiento();
     renderizarHojaSeguimiento();
 }
 
@@ -3278,7 +3277,6 @@ async function manejarAccionPedido(accion, pedido) {
             await cargarListaPedidos();
             await cargarArticulos();
             renderizarHojaSeguimiento();
-            renderizarResumenSeguimiento();
             renderizarDetallePedido();
         } catch (e) {
             console.error("❌ Error confirmando pedido:", e); // Debug log
@@ -3346,7 +3344,6 @@ async function manejarAccionPedido(accion, pedido) {
             await cargarListaPedidos();
             await cargarArticulos();
             renderizarHojaSeguimiento();
-            renderizarResumenSeguimiento();
             renderizarDetallePedido();
         } catch (e) {
             mostrarToast('Error: ' + e.message, 'error');
@@ -4175,25 +4172,11 @@ function formatearFechaDia(fecha) {
     return `${dia.toLocaleDateString('es-AR', { weekday: 'long' }).toUpperCase()} · ${fechaTxt}`;
 }
 
-function renderizarResumenSeguimiento() {
-    const hoy = inicioDiaPedido();
-    const datosHoy = calcularContadoresEstado(pedidosCache, true);
-    const asignaciones = {
-        pedidosPendientesHoy: datosHoy.pendientesHoy,
-        pedidosUnidadesHoy: datosHoy.unidadesPendientesHoy,
-        pedidosConfirmadosHoy: datosHoy.confirmadosHoy
-    };
-    Object.entries(asignaciones).forEach(([id, valor]) => {
-        const elemento = document.getElementById(id);
-        if (elemento) elemento.textContent = valor;
-    });
-}
 
 function renderizarHojaSeguimiento() {
     const contenedor = document.getElementById('contenedorHojaSeguimiento');
     if (!contenedor) return;
     const hoy = inicioDiaPedido();
-    renderizarResumenSeguimiento();
     const filtrados = filtrarPedidosPorBusqueda(filtrarPedidosSeguimiento(pedidosCache, filtroSeguimiento), filtroBusquedaPedidos);
     contenedor.innerHTML = agruparPedidosPorDia(filtrados).map(grupo => `
         <section class="pedidos-grupo-dia">
