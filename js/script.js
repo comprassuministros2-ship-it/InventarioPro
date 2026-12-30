@@ -477,17 +477,40 @@ function inicializarActualizacionPWA() {
         banner.style.display = 'flex';
     }
 
+    // Auto-actualizar silenciosamente: enviar SKIP_WAITING y recargar
+    function autoActualizar() {
+        navigator.serviceWorker.getRegistration().then((reg) => {
+            if (reg && reg.waiting) {
+                swEsperando = reg.waiting;
+                swActualizando = true;
+                btnAhora.disabled = true;
+                btnDespues.disabled = true;
+                swEsperando.postMessage({ type: 'SKIP_WAITING' });
+                sessionStorage.setItem('pwa-reloaded', '1');
+                setTimeout(() => {
+                    location.reload();
+                }, 400);
+            }
+        });
+    }
+
     // Mensaje del SW: nueva versión lista para instalarse
     navigator.serviceWorker.addEventListener('message', (event) => {
         if (!event.data) return;
         if (event.data.type === 'UPDATE_AVAILABLE') {
-            // Guardar referencia al SW en estado waiting
-            navigator.serviceWorker.getRegistration().then((reg) => {
-                if (reg && reg.waiting) {
-                    swEsperando = reg.waiting;
-                    mostrarBanner();
-                }
-            });
+            const yaRecargo = sessionStorage.getItem('pwa-reloaded') === '1';
+            if (yaRecargo) {
+                // Ya recargó una vez en esta sesión: mostrar banner como fallback
+                navigator.serviceWorker.getRegistration().then((reg) => {
+                    if (reg && reg.waiting) {
+                        swEsperando = reg.waiting;
+                        mostrarBanner();
+                    }
+                });
+            } else {
+                // Primera vez: auto-actualizar silenciosamente
+                autoActualizar();
+            }
         }
         if (event.data.type === 'SW_UPDATED') {
             // El nuevo SW tomó el control: recargar para aplicar cambios
@@ -498,12 +521,18 @@ function inicializarActualizacionPWA() {
     // Detectar SW waiting al cargar la página (caso: ya estaba esperando)
     navigator.serviceWorker.ready.then((reg) => {
         if (reg.waiting && !swEsperando) {
-            swEsperando = reg.waiting;
-            mostrarBanner();
+            const yaRecargo = sessionStorage.getItem('pwa-reloaded') === '1';
+            if (yaRecargo) {
+                swEsperando = reg.waiting;
+                mostrarBanner();
+            } else {
+                swEsperando = reg.waiting;
+                autoActualizar();
+            }
         }
     });
 
-    // "Actualizar ahora": activar el SW waiting y recargar
+    // "Actualizar ahora": activar el SW waiting y recargar (fallback manual)
     btnAhora.addEventListener('click', () => {
         if (!swEsperando) return;
         swActualizando = true;
@@ -516,7 +545,7 @@ function inicializarActualizacionPWA() {
         }, 400);
     });
 
-    // "Después": ocultar el banner (reaparecerá al recargar si sigue esperando)
+    // "Después": ocultar el banner
     btnDespues.addEventListener('click', () => {
         ocultarBanner();
     });
