@@ -3395,6 +3395,10 @@ function renderizarContenidoModalDetallePedido(pedido, contenedor) {
                     <span class="detalle-pedido-valor">#${escapeHtml(pedido.id)}</span>
                 </div>
                 <div class="detalle-pedido-item">
+                    <span class="detalle-pedido-label">Nota</span>
+                    <span class="detalle-pedido-valor">${escapeHtml(pedido.nota || '—')}</span>
+                </div>
+                <div class="detalle-pedido-item">
                     <span class="detalle-pedido-label">Dirección</span>
                     <span class="detalle-pedido-valor">${escapeHtml(pedido.direccion)}</span>
                 </div>
@@ -3404,7 +3408,7 @@ function renderizarContenidoModalDetallePedido(pedido, contenedor) {
                 </div>
                 <div class="detalle-pedido-item">
                     <span class="detalle-pedido-label">Referencia</span>
-                    <span class="detalle-pedido-valor">${escapeHtml(pedido.referencia || '—')}</span>
+                    <span class="detalle-pedido-valor">${escapeHtml(String(pedido.referencia || '').replace(/^Importado:\s*/i, '') || '—')}</span>
                 </div>
                 <div class="detalle-pedido-item">
                     <span class="detalle-pedido-label">Fecha</span>
