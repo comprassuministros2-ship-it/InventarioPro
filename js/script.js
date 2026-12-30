@@ -3790,55 +3790,416 @@ async function manejarSubmitPedido(e) {
 
 function configurarBuscadorArticulosPedido() {
     const input = document.getElementById('inputArticuloPedido');
-    const dropdown = document.getElementById('listaArticulosPedido');
-    if (!input || !dropdown) return;
+    if (!input) return;
 
     // Anti-doble init
     if (input.dataset.dropdownInit === 'true') return;
     input.dataset.dropdownInit = 'true';
 
-    const instance = new Dropdown({
-        input,
-        dropdown,
-        hidden: null,
-        dataSource: () => articulos,
-        minChars: 1,
-        debounceMs: 150,
-        keyboardNav: true,
-        clickOutsideSelector: '.carrito-section, .buscador-articulo-group',
-        maxResults: 10,
-        renderItem: (item) => {
-            const stock = obtenerStock ? obtenerStock(item) : '—';
-            // Quick-add button for mobile (adds 1 unit without opening quantity modal)
-            return `
-                <span class="dropdown-item-name">${escapeHtml(item.articulo)}</span>
-                <span class="dropdown-item-stock">Stock ${stock}</span>
-                <button type="button" class="dropdown-item-quickadd" aria-label="Agregar 1 unidad de ${escapeHtml(item.articulo)}" data-id="${escapeHtml(item.id)}">+</button>
-            `;
-        },
-        onSelect: (item) => {
-            if (item.freeText) return;
-            agregarAlCarrito(item);
-            input.value = '';
-        }
-    });
-    dropdownInstances.push(instance);
-
-    // Quick-add button handler (event delegation on dropdown)
-    dropdown.addEventListener('click', (e) => {
-        const btn = e.target.closest('.dropdown-item-quickadd');
-        if (!btn) return;
+    // Al hacer clic en el campo, abrir el modal catálogo en lugar del dropdown simple
+    input.addEventListener('click', (e) => {
         e.preventDefault();
-        e.stopPropagation();
-        const itemId = btn.dataset.id;
-        const item = articulos.find(a => String(a.id) === String(itemId));
-        if (item) {
-            agregarAlCarrito(item, 1); // Add exactly 1 unit
-            input.value = '';
-            instance.close();
+        e.stopImmediatePropagation();
+        abrirModalCatalogo();
+    });
+
+    // Botón "Agregar artículo" (lupa o wrapper) también abre el modal
+    const wrapper = input.closest('.buscador-wrapper');
+    if (wrapper) {
+        const lupa = wrapper.querySelector('.icono-lupa');
+        if (lupa) {
+            lupa.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                abrirModalCatalogo();
+            });
         }
+    }
+}
+
+/* ============================================================
+   MODAL CATÁLOGO — Vista Catálogo para agregar artículos al carrito
+   ============================================================ */
+
+let catalogoFiltroCategoria = '';   // Categoría seleccionada (filtro)
+let catalogoCambiosSinGuardar = false; // Flag para confirmación al cerrar
+
+function abrirModalCatalogo() {
+    const modal = document.getElementById('modalCatalogo');
+    const inputBuscar = document.getElementById('inputBuscarCatalogo');
+    const btnCerrar = document.getElementById('cerrarModalCatalogo');
+    const btnVolver = document.getElementById('btnVolverPedidoCatalogo');
+    const selectCat = document.getElementById('selectCategoriaCatalogo');
+    const chipsContainer = document.getElementById('catalogoChips');
+
+    if (!modal || !inputBuscar) return;
+
+    // Detectar PDA / móvil para evitar abrir teclado virtual
+    const esMovil = window.matchMedia('(max-width: 768px)').matches;
+
+    // Restaurar carrito desde sessionStorage si existe
+    restaurarCarritoSession();
+
+    // Resetear filtros
+    catalogoFiltroCategoria = '';
+    if (selectCat) selectCat.value = '';
+    if (chipsContainer) {
+        chipsContainer.querySelectorAll('.catalogo-chip').forEach(c => c.classList.remove('activo'));
+    }
+    inputBuscar.value = '';
+
+    // Renderizar categorías y artículos
+    renderizarCategoriasCatalogo();
+    renderizarCatalogo(filtrarCatalogo('', catalogoFiltroCategoria));
+
+    // Mostrar modal
+    modal.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+
+    // Autofocus en buscador (PDA: inputmode none para no abrir teclado virtual)
+    setTimeout(() => {
+        inputBuscar.focus();
+        if (esMovil) {
+            inputBuscar.setAttribute('inputmode', 'none');
+        }
+    }, 100);
+
+    // Listeners
+    btnCerrar.onclick = () => cerrarModalCatalogo();
+    btnVolver.onclick = () => cerrarModalCatalogo();
+
+    inputBuscar.oninput = (e) => {
+        renderizarCatalogo(filtrarCatalogo(e.target.value, catalogoFiltroCategoria));
+    };
+
+    inputBuscar.onkeydown = (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            const items = filtrarCatalogo(e.target.value, catalogoFiltroCategoria);
+            if (items.length > 0) {
+                // Si coincide exacto con un id, agregar directo sin mostrar grilla
+                const termNorm = normalizarTexto(e.target.value || '');
+                const exacto = articulos.find(a => normalizarTexto(String(a.id)) === termNorm);
+                if (exacto) {
+                    agregarAlCatalogo(exacto, 1);
+                } else {
+                    agregarAlCatalogo(items[0], 1);
+                }
+                inputBuscar.value = '';
+                renderizarCatalogo(filtrarCatalogo('', catalogoFiltroCategoria));
+            }
+        }
+    };
+
+    // Clic fuera del contenido para cerrar
+    modal.onclick = (e) => {
+        if (e.target === modal) cerrarModalCatalogo();
+    };
+
+    // Listener del select de categoría (móvil)
+    if (selectCat) {
+        selectCat.onchange = (e) => {
+            catalogoFiltroCategoria = e.target.value;
+            renderizarCatalogo(filtrarCatalogo(inputBuscar.value, catalogoFiltroCategoria));
+        };
+    }
+}
+
+function cerrarModalCatalogo() {
+    const modal = document.getElementById('modalCatalogo');
+    if (!modal) return;
+
+    // Si hay cambios sin guardar, pedir confirmación
+    if (catalogoCambiosSinGuardar && carritoPedido.length > 0) {
+        const mensaje = `¿Volver al pedido con ${carritoPedido.length} artículo${carritoPedido.length !== 1 ? 's' : ''} agregado${carritoPedido.length !== 1 ? 's' : ''}?`;
+
+        let confirmado = false;
+        if (typeof confirmModal !== 'undefined' && confirmModal.confirmarAccion) {
+            confirmModal.confirmarAccion({
+                titulo: '¿Salir del catálogo?',
+                mensaje: mensaje,
+                textoConfirmar: 'Sí, volver',
+                textoCancelar: 'Seguir en catálogo'
+            }).then((res) => {
+                if (res) cerrarModalCatalogoDefinitivo();
+            });
+        } else {
+            if (window.confirm(mensaje)) cerrarModalCatalogoDefinitivo();
+        }
+        return;
+    }
+
+    cerrarModalCatalogoDefinitivo();
+}
+
+function cerrarModalCatalogoDefinitivo() {
+    const modal = document.getElementById('modalCatalogo');
+    if (!modal) return;
+
+    // Guardar carrito en sessionStorage
+    guardarCarritoSession();
+
+    modal.style.display = 'none';
+    document.body.style.overflow = '';
+
+    const inputBuscar = document.getElementById('inputBuscarCatalogo');
+    if (inputBuscar) inputBuscar.value = '';
+
+    catalogoCambiosSinGuardar = false;
+}
+
+function guardarCarritoSession() {
+    try {
+        sessionStorage.setItem('carritoPedido', JSON.stringify(carritoPedido));
+    } catch (e) {}
+}
+
+function restaurarCarritoSession() {
+    try {
+        const stored = sessionStorage.getItem('carritoPedido');
+        if (stored) {
+            carritoPedido = JSON.parse(stored);
+            catalogoCambiosSinGuardar = carritoPedido.length > 0;
+        }
+    } catch (e) {}
+}
+
+function renderizarCategoriasCatalogo() {
+    const chipsContainer = document.getElementById('catalogoChips');
+    const selectContainer = document.getElementById('selectCategoriaCatalogo');
+    if (!chipsContainer && !selectContainer) return;
+
+    const cats = new Set();
+    (articulos || []).forEach(a => {
+        if (a.categoriaID && String(a.categoriaID).trim()) cats.add(String(a.categoriaID).trim());
+    });
+    const categorias = Array.from(cats).sort();
+
+    // Chips (PC)
+    if (chipsContainer) {
+        chipsContainer.innerHTML = '';
+        categorias.forEach(cat => {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'catalogo-chip';
+            chip.textContent = escapeHtml(cat);
+            chip.onclick = () => {
+                catalogoFiltroCategoria = cat;
+                document.querySelectorAll('.catalogo-chip').forEach(c => c.classList.toggle('activo', c === chip));
+                const inputBuscar = document.getElementById('inputBuscarCatalogo');
+                renderizarCatalogo(filtrarCatalogo(inputBuscar ? inputBuscar.value : '', catalogoFiltroCategoria));
+            };
+            chipsContainer.appendChild(chip);
+        });
+    }
+
+    // Select (móvil)
+    if (selectContainer) {
+        selectContainer.innerHTML = '<option value="">Todas las categorías</option>';
+        categorias.forEach(cat => {
+            const opt = document.createElement('option');
+            opt.value = cat;
+            opt.textContent = escapeHtml(cat);
+            selectContainer.appendChild(opt);
+        });
+    }
+}
+
+function filtrarCatalogo(termino, categoria) {
+    const termNorm = normalizarTexto(termino || '');
+    return (articulos || []).filter(item => {
+        // Filtro por categoría
+        if (categoria && item.categoriaID && String(item.categoriaID).trim() !== categoria) return false;
+
+        // Si no hay término, mostrar todo
+        if (!termNorm) return true;
+
+        // Coincidencia exacta con el id
+        const idCoincide = normalizarTexto(String(item.id)) === termNorm;
+
+        // Coincidencia parcial en nombre, categoría o patrimonio
+        const campos = [item.articulo, item.categoriaID, item.patrimonio];
+        const coincideParcial = campos.some(c => normalizarTexto(c || '').includes(termNorm));
+
+        return idCoincide || coincideParcial;
     });
 }
+
+function renderizarCatalogo(articulosFiltrados) {
+    const grid = document.getElementById('catalogoGrid');
+    const cargando = document.getElementById('catalogoCargando');
+    const sinResultados = document.getElementById('catalogoSinResultados');
+
+    if (!grid) return;
+
+    // Ocultar estados
+    if (cargando) cargando.style.display = 'none';
+    if (sinResultados) sinResultados.style.display = 'none';
+
+    if (!articulosFiltrados || articulosFiltrados.length === 0) {
+        grid.innerHTML = '';
+        if (sinResultados) sinResultados.style.display = 'block';
+        actualizarResumenCatalogo();
+        return;
+    }
+
+    grid.innerHTML = articulosFiltrados.map(item => {
+        const stock = obtenerStock ? obtenerStock(item) : 0;
+        const existente = carritoPedido.find(x => String(x.id) === String(item.id));
+        const enCarrito = existente ? Number(existente.cantidad_unidades || 0) : 0;
+        const stockMin = (item.stockMinimo && item.stockMinimo > 0) ? item.stockMinimo : 5;
+        const stockClase = stock === 0 ? 'sin-stock' : (stock <= stockMin ? 'stock-bajo' : '');
+        const yaEnCarrito = enCarrito > 0;
+        const esSinStock = stock === 0;
+        const unidad = item.unidadMedida || 'unidades';
+
+        // Imagen
+        let contenidoVisual = '';
+        const imgData = (item.imagen || '').trim();
+        if (imgData.startsWith('img/')) {
+            const urlGitHub = `https://raw.githubusercontent.com/comprassuministros2-ship-it/InventarioPro/main/${imgData}`;
+            contenidoVisual = `<img src="${escapeHtml(urlGitHub)}" alt="${escapeHtml(item.articulo)}" loading="lazy">`;
+        } else if (imgData.startsWith('http://') || imgData.startsWith('https://') || imgData.startsWith('data:image/')) {
+            contenidoVisual = `<img src="${escapeHtml(imgData)}" alt="${escapeHtml(item.articulo)}" loading="lazy" onerror="this.style.display='none'; this.parentElement.querySelector('.catalogo-img-placeholder')?.style.display='flex';">`;
+        } else if (imgData !== '') {
+            contenidoVisual = `<span class="catalogo-img-placeholder">${escapeHtml(imgData)}</span>`;
+        } else {
+            contenidoVisual = `<span class="catalogo-img-placeholder">📦</span>`;
+        }
+
+        return `
+            <article class="catalogo-card ${yaEnCarrito ? 'catalogo-card--agregado' : ''} ${esSinStock ? 'catalogo-card--sin-stock' : ''}" data-id="${escapeHtml(String(item.id))}" role="listitem">
+                <div class="catalogo-card-imagen">
+                    ${contenidoVisual}
+                    ${esSinStock ? '<span class="catalogo-card-badge-stock sin-stock">Sin stock</span>' : ''}
+                    ${stockClase === 'stock-bajo' ? '<span class="catalogo-card-badge-stock stock-bajo">Stock bajo</span>' : ''}
+                    ${yaEnCarrito ? `<span class="catalogo-card-badge-carrito">En carrito: ${enCarrito}</span>` : ''}
+                </div>
+                <div class="catalogo-card-contenido">
+                    <h3 class="catalogo-card-nombre">${escapeHtml(item.articulo)}</h3>
+                    <div class="catalogo-card-categoria">${escapeHtml(item.categoriaID || 'Sin categoría')}</div>
+                    <div class="catalogo-card-stock">Stock: ${stock} ${unidad}</div>
+                    <div class="catalogo-card-cantidad">
+                        <input type="number" inputmode="decimal" class="catalogo-input-cantidad"
+                            data-id="${escapeHtml(String(item.id))}"
+                            value="${yaEnCarrito ? enCarrito : 1}"
+                            min="${esSinStock ? 0 : 1}"
+                            max="${stock}"
+                            ${esSinStock ? 'disabled' : ''}>
+                    </div>
+                    <button type="button" class="catalogo-card-btn ${yaEnCarrito ? 'actualizar' : ''}"
+                        data-id="${escapeHtml(String(item.id))}"
+                        ${esSinStock ? 'disabled' : ''}
+                        data-accion="${yaEnCarrito ? 'actualizar' : 'agregar'}">
+                        ${yaEnCarrito ? 'Actualizar' : esSinStock ? 'Sin stock' : 'Agregar'}
+                    </button>
+                </div>
+            </article>
+        `;
+    }).join('');
+
+    // Listeners de botones Agregar/Actualizar
+    grid.querySelectorAll('.catalogo-card-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const id = btn.dataset.id;
+            const item = articulos.find(a => String(a.id) === String(id));
+            if (!item) return;
+
+            const tarjeta = btn.closest('.catalogo-card');
+            const input = tarjeta.querySelector('.catalogo-input-cantidad');
+            let cantidad = parseInt(input.value) || 1;
+
+            const stock = obtenerStock ? obtenerStock(item) : 0;
+            if (cantidad > stock) cantidad = stock;
+            if (cantidad < 1) cantidad = 1;
+            input.value = cantidad;
+
+            agregarAlCatalogo(item, cantidad);
+
+            // Resaltar tarjeta brevemente
+            tarjeta.classList.add('catalogo-card--agregado');
+            setTimeout(() => tarjeta.classList.remove('catalogo-card--agregado'), 600);
+
+            mostrarToast('Agregado', 'exito');
+            actualizarResumenCatalogo();
+        });
+    });
+
+    // Listeners de inputs de cantidad: seleccionar todo al hacer foco
+    grid.querySelectorAll('.catalogo-input-cantidad').forEach(input => {
+        input.addEventListener('focus', () => {
+            input.select();
+        });
+        input.addEventListener('change', (e) => {
+            let val = parseInt(e.target.value) || 1;
+            const id = e.target.dataset.id;
+            const item = articulos.find(a => String(a.id) === String(id));
+            const stock = obtenerStock ? obtenerStock(item) : 0;
+            if (val > stock) val = stock;
+            if (val < 1) val = 1;
+            e.target.value = val;
+
+            const btn = e.target.closest('.catalogo-card').querySelector('.catalogo-card-btn');
+            btn.disabled = val < 1 || val > stock || stock === 0;
+        });
+    });
+
+    actualizarResumenCatalogo();
+}
+
+function actualizarResumenCatalogo() {
+    const label = document.getElementById('catalogoResumenLabel');
+    if (!label) return;
+
+    const totalArticulos = carritoPedido.length;
+    const totalUnidades = carritoPedido.reduce((sum, it) => sum + (Number(it.cantidad_unidades) || 0), 0);
+    label.textContent = `${totalArticulos} artículo${totalArticulos !== 1 ? 's' : ''} · ${totalUnidades} unidad${totalUnidades !== 1 ? 's' : ''}`;
+}
+
+function agregarAlCatalogo(item, cantidad) {
+    const stock = obtenerStock ? obtenerStock(item) : 0;
+    if (stock === 0) {
+        mostrarToast('⚠️ Sin stock disponible', 'advertencia');
+        return;
+    }
+
+    // Validar stock máximo y autocorregir
+    if (cantidad > stock) {
+        cantidad = stock;
+        mostrarToast(`Cantidad ajustada al stock disponible: ${stock}`, 'advertencia');
+    }
+
+    const existente = carritoPedido.find(x => String(x.id) === String(item.id));
+
+    if (existente) {
+        existente.cantidad_unidades = cantidad;
+    } else {
+        carritoPedido.push({
+            id: item.id,
+            nombre: item.articulo,
+            categoria: item.categoriaID || '',
+            cantidad_unidades: cantidad
+        });
+    }
+
+    catalogoCambiosSinGuardar = true;
+    guardarCarritoSession();
+
+    // Actualizar carrito en el pedido principal (si se está viendo)
+    if (typeof renderizarCarrito === 'function') renderizarCarrito();
+
+    actualizarResumenCatalogo();
+
+    // Re-renderizar catálogo para reflejar badges actualizados
+    const inputBuscar = document.getElementById('inputBuscarCatalogo');
+    renderizarCatalogo(filtrarCatalogo(inputBuscar ? inputBuscar.value : '', catalogoFiltroCategoria));
+}
+
+/* ============================================================
+   FIN MODAL CATÁLOGO
+   ============================================================ */
 
 /* ============================================================
    MOBILE UX: Nuevo Pedido — Bottom Sheet

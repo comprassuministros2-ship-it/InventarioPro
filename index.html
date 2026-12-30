@@ -1150,6 +1150,55 @@
     </div>
 </div>
 
+<!-- MODAL CATÁLOGO PARA AGREGAR AL CARRITO -->
+<div id="modalCatalogo" class="modal-overlay modal-catalogo" style="display:none;">
+    <div class="modal-contenido modal-catalogo-contenido">
+        <div class="modal-header catalogo-header">
+            <h3>Catálogo de Artículos</h3>
+            <button type="button" class="modal-cerrar" id="cerrarModalCatalogo" aria-label="Cerrar catálogo">✕</button>
+        </div>
+        <div class="modal-body catalogo-body">
+            <!-- Buscador -->
+            <div class="catalogo-buscador">
+                <input type="text" id="inputBuscarCatalogo" placeholder="Buscar artículo..." autocomplete="off" inputmode="text">
+                <span class="icono-lupa">🔍</span>
+            </div>
+
+            <!-- Filtros de categoría: chips (PC) / select (móvil) -->
+            <div class="catalogo-filtros">
+                <div id="catalogoChips" class="catalogo-chips" role="group" aria-label="Filtrar por categoría"></div>
+                <select id="selectCategoriaCatalogo" class="catalogo-select-categoria">
+                    <option value="">Todas las categorías</option>
+                </select>
+            </div>
+
+            <!-- Estados -->
+            <div id="catalogoCargando" class="catalogo-estado catalogo-cargando" style="display:none;">
+                <p>Cargando catálogo...</p>
+            </div>
+            <div id="catalogoSinResultados" class="catalogo-estado catalogo-sin-resultados" style="display:none;">
+                <p>No se encontraron artículos.</p>
+            </div>
+
+            <!-- Área principal: grilla + panel carrito -->
+            <div class="catalogo-contenido-principal">
+                <!-- Grilla de artículos -->
+                <div id="catalogoGrid" class="catalogo-grid" role="list">
+                    <!-- Tarjetas generadas por JS -->
+                </div>
+
+                <!-- Panel de carrito (sticky en PC, barra inferior en móvil) -->
+                <div class="catalogo-panel-carrito">
+                    <div class="catalogo-resumen">
+                        <span id="catalogoResumenLabel">0 artículos · 0 unidades</span>
+                        <button type="button" id="btnVolverPedidoCatalogo" class="catalogo-btn-volver">Volver al pedido</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- SCRIPTS -->
 <script src="js/Config.js"></script>
 <script src="js/services/ApiService.js"></script>
