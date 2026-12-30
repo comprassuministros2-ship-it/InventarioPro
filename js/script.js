@@ -3848,13 +3848,13 @@ function abrirModalCatalogo() {
     }
     inputBuscar.value = '';
 
+    // Mostrar modal PRIMERO para que el layout de la grilla se calcule correctamente
+    modal.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+
     // Renderizar categorías y artículos
     renderizarCategoriasCatalogo();
     renderizarCatalogo(filtrarCatalogo('', catalogoFiltroCategoria));
-
-    // Mostrar modal
-    modal.style.display = 'flex';
-    document.body.style.overflow = 'hidden';
 
     // Autofocus en buscador (PDA: inputmode none para no abrir teclado virtual)
     setTimeout(() => {
@@ -4043,60 +4043,66 @@ function renderizarCatalogo(articulosFiltrados) {
         return;
     }
 
-    grid.innerHTML = articulosFiltrados.map(item => {
-        const stock = obtenerStock ? obtenerStock(item) : 0;
-        const existente = carritoPedido.find(x => String(x.id) === String(item.id));
-        const enCarrito = existente ? Number(existente.cantidad_unidades || 0) : 0;
-        const stockMin = (item.stockMinimo && item.stockMinimo > 0) ? item.stockMinimo : 5;
-        const stockClase = stock === 0 ? 'sin-stock' : (stock <= stockMin ? 'stock-bajo' : '');
-        const yaEnCarrito = enCarrito > 0;
-        const esSinStock = stock === 0;
-        const unidad = item.unidadMedida || 'unidades';
+    try {
+        grid.innerHTML = articulosFiltrados.map(item => {
+            const stock = obtenerStock ? obtenerStock(item) : 0;
+            const existente = carritoPedido.find(x => String(x.id) === String(item.id));
+            const enCarrito = existente ? Number(existente.cantidad_unidades || 0) : 0;
+            const stockMin = (item.stockMinimo && item.stockMinimo > 0) ? item.stockMinimo : 5;
+            const stockClase = stock === 0 ? 'sin-stock' : (stock <= stockMin ? 'stock-bajo' : '');
+            const yaEnCarrito = enCarrito > 0;
+            const esSinStock = stock === 0;
+            const unidad = item.unidadMedida || 'unidades';
 
-        // Imagen
-        let contenidoVisual = '';
-        const imgData = (item.imagen || '').trim();
-        if (imgData.startsWith('img/')) {
-            const urlGitHub = `https://raw.githubusercontent.com/comprassuministros2-ship-it/InventarioPro/main/${imgData}`;
-            contenidoVisual = `<img src="${escapeHtml(urlGitHub)}" alt="${escapeHtml(item.articulo)}" loading="lazy">`;
-        } else if (imgData.startsWith('http://') || imgData.startsWith('https://') || imgData.startsWith('data:image/')) {
-            contenidoVisual = `<img src="${escapeHtml(imgData)}" alt="${escapeHtml(item.articulo)}" loading="lazy" onerror="this.style.display='none'; this.parentElement.querySelector('.catalogo-img-placeholder')?.style.display='flex';">`;
-        } else if (imgData !== '') {
-            contenidoVisual = `<span class="catalogo-img-placeholder">${escapeHtml(imgData)}</span>`;
-        } else {
-            contenidoVisual = `<span class="catalogo-img-placeholder">📦</span>`;
-        }
+            // Imagen
+            let contenidoVisual = '';
+            const imgData = (item.imagen || '').trim();
+            if (imgData.startsWith('img/')) {
+                const urlGitHub = `https://raw.githubusercontent.com/comprassuministros2-ship-it/InventarioPro/main/${imgData}`;
+                contenidoVisual = `<img src="${escapeHtml(urlGitHub)}" alt="${escapeHtml(item.articulo)}" loading="lazy">`;
+            } else if (imgData.startsWith('http://') || imgData.startsWith('https://') || imgData.startsWith('data:image/')) {
+                contenidoVisual = `<img src="${escapeHtml(imgData)}" alt="${escapeHtml(item.articulo)}" loading="lazy" onerror="this.style.display='none'; this.parentElement.querySelector('.catalogo-img-placeholder')?.style.display='flex';">`;
+            } else if (imgData !== '') {
+                contenidoVisual = `<span class="catalogo-img-placeholder">${escapeHtml(imgData)}</span>`;
+            } else {
+                contenidoVisual = `<span class="catalogo-img-placeholder">📦</span>`;
+            }
 
-        return `
-            <article class="catalogo-card ${yaEnCarrito ? 'catalogo-card--agregado' : ''} ${esSinStock ? 'catalogo-card--sin-stock' : ''}" data-id="${escapeHtml(String(item.id))}" role="listitem">
-                <div class="catalogo-card-imagen">
-                    ${contenidoVisual}
-                    ${esSinStock ? '<span class="catalogo-card-badge-stock sin-stock">Sin stock</span>' : ''}
-                    ${stockClase === 'stock-bajo' ? '<span class="catalogo-card-badge-stock stock-bajo">Stock bajo</span>' : ''}
-                    ${yaEnCarrito ? `<span class="catalogo-card-badge-carrito">En carrito: ${enCarrito}</span>` : ''}
-                </div>
-                <div class="catalogo-card-contenido">
-                    <h3 class="catalogo-card-nombre">${escapeHtml(item.articulo)}</h3>
-                    <div class="catalogo-card-categoria">${escapeHtml(item.categoriaID || 'Sin categoría')}</div>
-                    <div class="catalogo-card-stock">Stock: ${stock} ${unidad}</div>
-                    <div class="catalogo-card-cantidad">
-                        <input type="number" inputmode="decimal" class="catalogo-input-cantidad"
-                            data-id="${escapeHtml(String(item.id))}"
-                            value="${yaEnCarrito ? enCarrito : 1}"
-                            min="${esSinStock ? 0 : 1}"
-                            max="${stock}"
-                            ${esSinStock ? 'disabled' : ''}>
+            return `
+                <article class="catalogo-card ${yaEnCarrito ? 'catalogo-card--agregado' : ''} ${esSinStock ? 'catalogo-card--sin-stock' : ''}" data-id="${escapeHtml(String(item.id))}" role="listitem">
+                    <div class="catalogo-card-imagen">
+                        ${contenidoVisual}
+                        ${esSinStock ? '<span class="catalogo-card-badge-stock sin-stock">Sin stock</span>' : ''}
+                        ${stockClase === 'stock-bajo' ? '<span class="catalogo-card-badge-stock stock-bajo">Stock bajo</span>' : ''}
+                        ${yaEnCarrito ? `<span class="catalogo-card-badge-carrito">En carrito: ${enCarrito}</span>` : ''}
                     </div>
-                    <button type="button" class="catalogo-card-btn ${yaEnCarrito ? 'actualizar' : ''}"
-                        data-id="${escapeHtml(String(item.id))}"
-                        ${esSinStock ? 'disabled' : ''}
-                        data-accion="${yaEnCarrito ? 'actualizar' : 'agregar'}">
-                        ${yaEnCarrito ? 'Actualizar' : esSinStock ? 'Sin stock' : 'Agregar'}
-                    </button>
-                </div>
-            </article>
-        `;
-    }).join('');
+                    <div class="catalogo-card-contenido">
+                        <h3 class="catalogo-card-nombre">${escapeHtml(item.articulo)}</h3>
+                        <div class="catalogo-card-categoria">${escapeHtml(item.categoriaID || 'Sin categoría')}</div>
+                        <div class="catalogo-card-stock">Stock: ${stock} ${unidad}</div>
+                        <div class="catalogo-card-cantidad">
+                            <input type="number" inputmode="decimal" class="catalogo-input-cantidad"
+                                data-id="${escapeHtml(String(item.id))}"
+                                value="${yaEnCarrito ? enCarrito : 1}"
+                                min="${esSinStock ? 0 : 1}"
+                                max="${stock}"
+                                ${esSinStock ? 'disabled' : ''}>
+                        </div>
+                        <button type="button" class="catalogo-card-btn ${yaEnCarrito ? 'actualizar' : ''}"
+                            data-id="${escapeHtml(String(item.id))}"
+                            ${esSinStock ? 'disabled' : ''}
+                            data-accion="${yaEnCarrito ? 'actualizar' : 'agregar'}">
+                            ${yaEnCarrito ? 'Actualizar' : esSinStock ? 'Sin stock' : 'Agregar'}
+                        </button>
+                    </div>
+                </article>
+            `;
+        }).join('');
+    } catch (e) {
+        grid.innerHTML = '<div class="catalogo-estado"><p>Error renderizando catálogo.</p></div>';
+        console.error('[Catalogo] Error renderizando tarjetas:', e);
+        return;
+    }
 
     // Listeners de botones Agregar/Actualizar
     grid.querySelectorAll('.catalogo-card-btn').forEach(btn => {
